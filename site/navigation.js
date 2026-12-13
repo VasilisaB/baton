@@ -12,3 +12,18 @@ if (!('onpageswap' in window) && !matchMedia('(prefers-reduced-motion: reduce)')
   document.body.animate([{opacity: 0}, {opacity: 1}], {duration: 175, easing: 'ease-in-out'});
   addEventListener('pageshow', () => { document.getAnimations().forEach(animation => animation.cancel()); });
 }
+
+// A small, once-only text entrance. Content stays visible without JavaScript.
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window) {
+  const entrance = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      entry.target.animate([
+        { opacity: 0, transform: 'translateY(5px)' },
+        { opacity: 1, transform: 'translateY(0)' }
+      ], { duration: 650, easing: 'cubic-bezier(.22, 1, .36, 1)' });
+      entrance.unobserve(entry.target);
+    }
+  }, { threshold: 0.15 });
+  document.querySelectorAll('main h1, main h2, main p, figcaption, footer p').forEach(element => entrance.observe(element));
+}
