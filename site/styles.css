@@ -29,11 +29,10 @@ img { display: block; max-width: 100%; height: auto; object-fit: contain; }
 .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: var(--gutter); margin-inline: var(--margin); }
 .medium { font-size: var(--medium); line-height: 40px; font-weight: 300; }
 .large { font-size: var(--large); line-height: 116px; letter-spacing: -.03em; font-weight: 300; }
-.site-header { padding-top: 32px; min-height: 72px; align-items: start; }
+.site-header { padding-top: 32px; min-height: 52px; align-items: start; }
 .site-header a { width: fit-content; }
-.contact-header nav { display: flex; flex-direction: column; }
 .home-header { align-items: center; }
-.home-gallery { margin-top: 100px; grid-template-rows: 228px 330px 560px 262px 360px; }
+.home-gallery { margin-top: 120px; grid-template-rows: 228px 330px 560px 262px 360px; }
 .greeting { grid-column: 1 / 3; grid-row: 1; }
 .introduction { grid-column: 3; grid-row: 1; padding-top: 8px; }
 .sheep { grid-column: 4; grid-row: 2; }
@@ -49,7 +48,7 @@ img { display: block; max-width: 100%; height: auto; object-fit: contain; }
 .closing-note p { margin-top: 28px; }
 .site-footer { min-height: 88px; align-items: start; }
 .site-footer p { grid-column: 4; }
-.contact-main { margin-top: 152px; grid-template-rows: 304px 104px 182px 198px; }
+.contact-main { margin-top: 172px; grid-template-rows: 304px 104px 182px 198px; }
 .contact-main > h1 { grid-column: 1 / 4; grid-row: 1; }
 .contact-details { grid-column: 3 / 5; grid-row: 2 / 4; }
 .contact-details > p { margin-top: 44px; }
@@ -91,7 +90,6 @@ img { display: block; max-width: 100%; height: auto; object-fit: contain; }
   .closing-note { grid-column: 1 / 3; grid-row: 6; }
   .site-footer { margin-top: 128px; padding-bottom: 32px; min-height: 72px; }
   .site-footer p { grid-column: 2; }
-  .contact-header { min-height: 152px; }
   .contact-main { margin-top: 80px; grid-template-rows: auto auto auto auto; row-gap: 88px; }
   .contact-main > h1 { grid-column: 1 / 3; grid-row: 1; }
   .contact-details { grid-column: 1 / 3; grid-row: 2; }
