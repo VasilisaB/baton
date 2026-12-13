@@ -1,0 +1,10 @@
+import { cp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+const root = new URL('../', import.meta.url);
+const out = new URL('dist/', root);
+await rm(out, { recursive: true, force: true });
+await mkdir(out, { recursive: true });
+await cp(new URL('site/', root), out, { recursive: true });
+await writeFile(new URL('.nojekyll', out), '');
+await writeFile(new URL('404.html', out), await readFile(new URL('index.html', out)));
+console.log(`Built ${fileURLToPath(out)} with Noka Light via Adobe Fonts`);
