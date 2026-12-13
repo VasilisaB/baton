@@ -1,11 +1,13 @@
+# vasya / a personal archive
 
-  # Designing systems with structure & feeling
+Two static pages built from section 1 of the port 2026 Figma file.
 
-  This is a code bundle for Designing systems with structure & feeling. The original project is available at https://www.figma.com/design/HIyZS9yP7mnZVVsbBvk4lz/Designing-systems-with-structure---feeling.
+- Source: `site/`
+- Build: `npm run build`
+- Local preview: `npm run dev`
+- Output: `dist/`
+- Published address: https://vasilisab.github.io/portfolio/
 
-  ## Running the code
+Noka Light is loaded from the owner's Adobe Fonts web project `portfolio 2026` (`fxe5fqp`). Keep that project active in Adobe Fonts. Desktop font files are never published.
 
-  Run `npm i` to install the dependencies.
-
-  Run `npm run dev` to start the development server.
-  
+Original React source remains in git history and the `src` directory; production is built from `site/` only.
