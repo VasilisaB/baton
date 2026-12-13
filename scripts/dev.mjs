@@ -8,7 +8,7 @@ const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': '
 http.createServer(async (req, res) => {
   const pathname = new URL(req.url, 'http://localhost').pathname;
   try {
-    const target = path.resolve(root, '.' + (pathname === '/' || pathname === '/portfolio/' ? '/index.html' : pathname.replace(/^\/portfolio/, '')));
+    const target = path.resolve(root, '.' + (pathname === '/' || pathname === '/baton/' ? '/index.html' : pathname.replace(/^\/baton(?=\/|$)/, '')));
     if (!target.startsWith(root + path.sep)) throw new Error('not found');
     const body = await readFile(target);
     const type = mime[path.extname(target)] || 'application/octet-stream';
