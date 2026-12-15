@@ -6,11 +6,25 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
 ORIGIN = "https://vasilisab.github.io"
+
+
+def initial_catalogue(request, url):
+    # A newly registered workers.dev hostname can lag the successful upload.
+    # Retry only connection setup; HTTP errors and failed content checks still fail.
+    for attempt in range(6):
+        try:
+            return request(url)
+        except urllib.error.URLError:
+            if attempt == 5:
+                raise
+            print("Waiting for the new API address to become reachable ("+str(attempt+1)+"/5)...",flush=True)
+            time.sleep(min(2 ** attempt,10))
 
 
 def main():
@@ -40,7 +54,7 @@ def main():
             if len(body)>limit: raise ValueError("Response exceeded its expected size.")
             return reply.status,reply.headers,body
 
-    status,headers,body = request(base+"/catalogue.json")
+    status,headers,body = initial_catalogue(request,base+"/catalogue.json")
     assert status==200 and headers.get("Access-Control-Allow-Origin")==ORIGIN
     assert headers.get_content_type()=="application/json"
     catalogue = json.loads(body)
