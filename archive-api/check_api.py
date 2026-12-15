@@ -13,6 +13,7 @@ import urllib.parse
 import urllib.request
 
 ORIGIN = "https://vasilisab.github.io"
+USER_AGENT = "PhotoArchiveVerifier/1.0 (+https://github.com/VasilisaB/baton)"
 
 
 def initial_catalogue(request, url):
@@ -43,7 +44,7 @@ def main():
     def request(url, method="GET", headers=None, limit=5_000_000):
         if urllib.parse.urlsplit(url)[:2] != parsed[:2]:
             raise ValueError("Public media URL points to an unexpected origin.")
-        req = urllib.request.Request(url,method=method,headers={"Origin":ORIGIN,**(headers or {})})
+        req = urllib.request.Request(url,method=method,headers={"Origin":ORIGIN,"User-Agent":USER_AGENT,**(headers or {})})
         try:
             reply = urllib.request.urlopen(req,timeout=30)
         except urllib.error.HTTPError as error:
