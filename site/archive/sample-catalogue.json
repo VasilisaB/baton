@@ -1,0 +1,11 @@
+{
+  "isSample": true,
+  "assets": [
+    { "id": "sample-interior-1", "filename": "interior.png", "mediaType": "image/png", "width": 1268, "height": 595, "bytes": 94701, "capturedAt": null, "previewUrl": "../assets/interior.png", "largePreviewUrl": "../assets/interior.png", "originalUrl": null, "tags": ["interior", "sheep", "pixels"], "location": null, "colours": [] },
+    { "id": "sample-sheep-1", "filename": "sheep-01.png", "mediaType": "image/png", "width": 316, "height": 397, "bytes": 170988, "capturedAt": null, "previewUrl": "../assets/sheep.png", "largePreviewUrl": "../assets/sheep.png", "originalUrl": null, "tags": ["sheep", "cutout"], "location": null, "colours": [] },
+    { "id": "sample-lamb-1", "filename": "sheep-02.png", "mediaType": "image/png", "width": 181, "height": 138, "bytes": 31124, "capturedAt": null, "previewUrl": "../assets/lamb.png", "largePreviewUrl": "../assets/lamb.png", "originalUrl": null, "tags": ["lamb", "sheep", "cutout"], "location": null, "colours": [] },
+    { "id": "sample-interior-2", "filename": "interior.png", "mediaType": "image/png", "width": 1268, "height": 595, "bytes": 94701, "capturedAt": null, "previewUrl": "../assets/interior.png", "largePreviewUrl": "../assets/interior.png", "originalUrl": null, "tags": ["interior", "sheep", "pixels"], "location": null, "colours": [] },
+    { "id": "sample-sheep-2", "filename": "sheep-01.png", "mediaType": "image/png", "width": 316, "height": 397, "bytes": 170988, "capturedAt": null, "previewUrl": "../assets/sheep.png", "largePreviewUrl": "../assets/sheep.png", "originalUrl": null, "tags": ["sheep", "cutout"], "location": null, "colours": [] },
+    { "id": "sample-lamb-2", "filename": "sheep-02.png", "mediaType": "image/png", "width": 181, "height": 138, "bytes": 31124, "capturedAt": null, "previewUrl": "../assets/lamb.png", "largePreviewUrl": "../assets/lamb.png", "originalUrl": null, "tags": ["lamb", "sheep", "cutout"], "location": null, "colours": [] }
+  ]
+}

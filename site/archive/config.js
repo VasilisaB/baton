@@ -1,0 +1,6 @@
+// Public configuration only. This file is included in the website bundle.
+export const archiveConfig = Object.freeze({
+  // Set to an HTTPS public catalogue snapshot or read-only API URL.
+  // Relative media URLs are resolved against that catalogue URL.
+  catalogueUrl: null,
+});
