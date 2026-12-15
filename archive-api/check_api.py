@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import time
+import traceback
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -55,9 +56,11 @@ def main():
             return reply.status,reply.headers,body
 
     status,headers,body = initial_catalogue(request,base+"/catalogue.json")
-    assert status==200 and headers.get("Access-Control-Allow-Origin")==ORIGIN
+    assert status==200, "Catalogue status: "+str(status)
+    assert headers.get("Access-Control-Allow-Origin")==ORIGIN, "Catalogue CORS: "+repr(headers.get("Access-Control-Allow-Origin"))
     assert headers.get_content_type()=="application/json"
     catalogue = json.loads(body)
+    print("Public catalogue received; validating all records and media...",flush=True)
     assert catalogue["isSample"] is False and catalogue["revision"]==expected["revision"]
     assets = catalogue["assets"]
     assert len(assets)==len(expected_by_id) and {asset["id"] for asset in assets}==set(expected_by_id)
@@ -114,4 +117,6 @@ if __name__=="__main__":
     try:raise SystemExit(main())
     except Exception as error:
         print("API CHECK FAILED ("+type(error).__name__+"). Keep the website on sample data.",flush=True)
+        # This checker uses only public unauthenticated URLs; show the failing line.
+        traceback.print_exc()
         raise SystemExit(1)
