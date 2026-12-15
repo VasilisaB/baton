@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Verify the deployed public read-only archive before changing the frontend."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import hashlib
+import json
+import os
+from pathlib import Path
+import urllib.error
+import urllib.parse
+import urllib.request
+
+ORIGIN = "https://vasilisab.github.io"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--url", default=os.environ.get("ARCHIVE_API_URL"))
+    parser.add_argument("--publication", type=Path, required=True)
+    args = parser.parse_args()
+    base = (args.url or "").rstrip("/")
+    parsed = urllib.parse.urlsplit(base)
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.path or parsed.query or parsed.fragment:
+        raise ValueError("An HTTPS Worker origin is required.")
+    expected = json.loads(args.publication.read_text())
+    expected_by_id = {asset["id"]:asset for asset in expected["assets"]}
+
+    def request(url, method="GET", headers=None, limit=5_000_000):
+        if urllib.parse.urlsplit(url)[:2] != parsed[:2]:
+            raise ValueError("Public media URL points to an unexpected origin.")
+        req = urllib.request.Request(url,method=method,headers={"Origin":ORIGIN,**(headers or {})})
+        try:
+            reply = urllib.request.urlopen(req,timeout=30)
+        except urllib.error.HTTPError as error:
+            reply = error
+        with reply:
+            if urllib.parse.urlsplit(reply.geturl())[:2] != parsed[:2]:
+                raise ValueError("Public API unexpectedly redirected to another origin.")
+            body = reply.read(limit+1)
+            if len(body)>limit: raise ValueError("Response exceeded its expected size.")
+            return reply.status,reply.headers,body
+
+    status,headers,body = request(base+"/catalogue.json")
+    assert status==200 and headers.get("Access-Control-Allow-Origin")==ORIGIN
+    assert headers.get_content_type()=="application/json"
+    catalogue = json.loads(body)
+    assert catalogue["isSample"] is False and catalogue["revision"]==expected["revision"]
+    assets = catalogue["assets"]
+    assert len(assets)==len(expected_by_id) and {asset["id"] for asset in assets}==set(expected_by_id)
+    assert not any(key in body.decode() for key in ('"relativePath"','"b2"','"sha256"','"sourceMtimeNs"','pilot/'))
+    tasks = []
+    for asset in assets:
+        item = expected_by_id[asset["id"]]
+        for field in ("filename","width","height","capturedAt"): assert asset[field]==item[field]
+        assert asset["bytes"]==item["media"]["original"]["bytes"]
+        for field,kind in (("previewUrl","preview"),("largePreviewUrl","large"),("originalUrl","original")):
+            wanted = base+"/r/"+expected["revision"]+"/media/"+asset["id"]+"/"+kind
+            assert asset[field]==wanted
+            tasks.append((wanted,kind,item["media"][kind]))
+    def head(task):
+        url,kind,record = task
+        status,h,body = request(url,"HEAD")
+        assert status==200 and body==b"" and h.get("Access-Control-Allow-Origin")==ORIGIN
+        assert int(h["Content-Length"])==record["bytes"] and h["ETag"]==record["etag"]
+        assert h.get_content_type()==("image/jpeg" if kind=="original" else "image/webp")
+        assert h.get("Accept-Ranges")=="bytes"
+        if kind=="original": assert h.get("Content-Disposition","").startswith("attachment;")
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        jobs = [executor.submit(head,task) for task in tasks]
+        for count,job in enumerate(as_completed(jobs),1):
+            job.result()
+            if count%60==0:print(str(count)+"/"+str(len(tasks))+" public media HEAD checks passed.",flush=True)
+    first = assets[0]; record = expected_by_id[first["id"]]["media"]["original"]
+    end = min(record["bytes"],64)-1
+    status,h,part = request(first["originalUrl"],headers={"Range":"bytes=0-"+str(end)},limit=64)
+    assert status==206 and len(part)==end+1 and h["Content-Range"]=="bytes 0-"+str(end)+"/"+str(record["bytes"])
+    status,h,_ = request(first["originalUrl"],headers={"Range":"bytes="+str(record["bytes"])+"-"})
+    assert status==416 and h["Content-Range"]=="bytes */"+str(record["bytes"])
+    status,h,_ = request(first["originalUrl"],headers={"If-None-Match":record["etag"]})
+    assert status==304
+    # End-to-end checks for one unchanged original and its gallery preview.
+    for field,kind in (("originalUrl","original"),("previewUrl","preview")):
+        item = expected_by_id[first["id"]]["media"][kind]
+        status,h,body = request(first[field],limit=item["bytes"])
+        assert status==200 and len(body)==item["bytes"] and hashlib.sha256(body).hexdigest()==item["sha256"]
+    assert request(base+"/catalogue.json","POST")[0]==405
+    assert request(base+"/archive-private/secret")[0]==404
+    status,h,_ = request(base+"/catalogue.json","OPTIONS")
+    assert status==204 and "POST" not in h.get("Access-Control-Allow-Methods","")
+    result = {"passed":True,"catalogueUrl":base+"/catalogue.json","assetCount":len(assets),"revision":expected["revision"]}
+    print("API CHECK PASSED: "+str(len(assets))+" photos; catalogue, CORS, all media headers, original bytes and Range verified.",flush=True)
+    print("Verified catalogue URL: "+result["catalogueUrl"],flush=True)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary,"a") as output:output.write("\nArchive API verified: "+str(len(assets))+" photos.\n\nCatalogue: "+result["catalogueUrl"]+"\n")
+    return 0
+
+
+if __name__=="__main__":
+    try:raise SystemExit(main())
+    except Exception as error:
+        print("API CHECK FAILED ("+type(error).__name__+"). Keep the website on sample data.",flush=True)
+        raise SystemExit(1)

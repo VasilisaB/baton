@@ -1,0 +1,104 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {existsSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+const modulePath = existsSync(new URL('./worker.mjs',import.meta.url)) ? './worker.mjs' : './Archive_API.mjs';
+const {default:worker, rangeFor, validatePublication} = await import(modulePath);
+const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+const uuid = '11111111-2222-3333-4444-555555555555';
+let counter = 0;
+async function fixture() {
+  const planId = 'a'.repeat(32), contract = 'b'.repeat(20);
+  const stores = {originals:new Map(),previews:new Map()};
+  function add(store,bucket,key,data) {
+    const bytes=Buffer.from(data), digest=sha(bytes), etag=`"${digest}"`;
+    const entry={bytes,digest,etag}; store.set(key,entry);
+    return {bucket,key,bytes:bytes.length,sha256:digest,etag};
+  }
+  const originalSha=sha('ABCDEFGHIJ');
+  const media={original:add(stores.originals,'archive-originals',`pilot/${planId}/files/${originalSha}`,'ABCDEFGHIJ')};
+  for (const [kind,edge] of [['thumb',256],['preview',768],['large',2048]]) media[kind]=add(stores.previews,'archive-previews',`pilot/${planId}/previews/${contract}/${originalSha}/${edge}.webp`,'synthetic-'+kind);
+  const data={schemaVersion:1,planId,renderContractId:contract,revision:`jpeg-test-${++counter}`,
+    assets:[{id:uuid,filename:'photo-ä.jpg',width:100,height:200,capturedAt:null,media}]};
+  const manifest=Buffer.from(JSON.stringify(data)), digest=sha(manifest);
+  function bucket(store) {
+    return {
+      async head(key) {
+        const x=store.get(key); if(!x)return null;
+        return {size:x.bytes.length,etag:x.etag.slice(1,-1),httpEtag:x.etag,customMetadata:{sha256:x.digest},uploaded:new Date('2026-12-15T17:00:00Z')};
+      },
+      async get(key,options={}) {
+        const h=await this.head(key); if(!h)return null;
+        if(options.onlyIf && options.onlyIf.etagMatches!==h.etag)return h;
+        const x=store.get(key); const body=options.range ? x.bytes.subarray(options.range.offset,options.range.offset+options.range.length) : x.bytes;
+        return {...h,body};
+      }
+    };
+  }
+  const env={ALLOWED_ORIGINS:'https://vasilisab.github.io',PUBLICATION_KEY:`pilot/${planId}/publications/${digest}.json`,PUBLICATION_SHA256:digest,
+    PRIVATE_BUCKET:{async get(){return {size:manifest.length,async arrayBuffer(){return manifest.buffer.slice(manifest.byteOffset,manifest.byteOffset+manifest.byteLength);}};}},
+    ORIGINALS_BUCKET:bucket(stores.originals),PREVIEWS_BUCKET:bucket(stores.previews),
+    ARCHIVE_DB:{prepare(sql){return {bind(){return {async first(){return sql.includes('COUNT') ? {n:1} : {asset_count:1,manifest_sha256:digest};}};}};}}};
+  const request=(path,options={})=>worker.fetch(new Request('https://archive.example'+path,options),env);
+  const path=kind=>`/r/${data.revision}/media/${uuid}/${kind}`;
+  return {env,data,stores,request,path};
+}
+
+test('bounded single byte ranges and suffixes',()=>{
+  assert.deepEqual(rangeFor('bytes=2-5',10),{offset:2,length:4});
+  assert.deepEqual(rangeFor('bytes=8-99',10),{offset:8,length:2});
+  assert.deepEqual(rangeFor('bytes=-3',10),{offset:7,length:3});
+  assert.deepEqual(rangeFor('bytes=5-',10),{offset:5,length:5});
+  for(const value of ['bytes=10-','bytes=6-2','bytes=-0','bytes=0-1,4-5','bytes=','bytes=999999999999999999999-'])assert.throws(()=>rangeFor(value,10),RangeError);
+});
+test('complete public catalogue exposes approved public fields and stable URLs',async()=>{
+  const f=await fixture(); const result=await f.request('/catalogue.json',{headers:{Origin:'https://vasilisab.github.io'}});
+  assert.equal(result.status,200);assert.equal(result.headers.get('Access-Control-Allow-Origin'),'https://vasilisab.github.io');
+  const value=await result.json(); assert.equal(value.isSample,false);assert.equal(value.assets.length,1);assert.equal(value.assets[0].capturedAt,null);
+  assert.equal(value.assets[0].originalUrl,'https://archive.example'+f.path('original'));
+  const encoded=JSON.stringify(value); for(const hidden of ['pilot/','archive-private','b2_','relativePath','sha256','sourceMtime'])assert(!encoded.includes(hidden));
+});
+test('originals stream correct bytes, ranges, and Unicode download names',async()=>{
+  const f=await fixture();const full=await f.request(f.path('original'));assert.equal(await full.text(),'ABCDEFGHIJ');
+  const result=await f.request(f.path('original'),{headers:{Range:'bytes=2-5'}});
+  assert.equal(result.status,206);assert.equal(await result.text(),'CDEF');assert.equal(result.headers.get('Content-Range'),'bytes 2-5/10');
+  assert.equal(result.headers.get('Content-Length'),'4');assert(result.headers.get('Content-Disposition').includes("filename*=UTF-8''photo-%C3%A4.jpg"));
+  const suffix=await f.request(f.path('original'),{headers:{Range:'bytes=-2'}});assert.equal(await suffix.text(),'IJ');
+});
+test('HEAD ignores range and returns full length without a body',async()=>{
+  const f=await fixture();const result=await f.request(f.path('original'),{method:'HEAD',headers:{Range:'bytes=2-5'}});
+  assert.equal(result.status,200);assert.equal(await result.text(),'');assert.equal(result.headers.get('Content-Length'),'10');
+});
+test('unsatisfiable ranges, ETag conditions and If-Range',async()=>{
+  const f=await fixture();const head=await f.request(f.path('original'),{method:'HEAD'});const etag=head.headers.get('ETag');
+  const bad=await f.request(f.path('original'),{headers:{Range:'bytes=100-'}});assert.equal(bad.status,416);assert.equal(bad.headers.get('Content-Range'),'bytes */10');
+  const unchanged=await f.request(f.path('original'),{headers:{'If-None-Match':'W/'+etag}});assert.equal(unchanged.status,304);assert.equal(await unchanged.text(),'');
+  assert.equal((await f.request(f.path('original'),{headers:{'If-Match':'"wrong"'}})).status,412);
+  const changed=await f.request(f.path('original'),{headers:{Range:'bytes=0-1','If-Range':'"wrong"'}});assert.equal(changed.status,200);assert.equal(await changed.text(),'ABCDEFGHIJ');
+  assert.equal((await f.request(f.path('original'),{headers:{Range:'bytes=0-1','If-Range':etag}})).status,206);
+  assert.equal((await f.request(f.path('original'),{headers:{Range:'bytes=0-1','If-Range':'Mon, 01 Jan 2001 00:00:00 GMT'}})).status,200);
+});
+test('previews use WebP and allow intended-origin canvas access',async()=>{
+  const f=await fixture();const result=await f.request(f.path('preview'),{headers:{Origin:'https://vasilisab.github.io'}});
+  assert.equal(result.status,200);assert.equal(result.headers.get('Content-Type'),'image/webp');
+  assert.equal(result.headers.get('Access-Control-Allow-Origin'),'https://vasilisab.github.io');assert.equal(await result.text(),'synthetic-preview');
+  const other=await f.request(f.path('preview'),{headers:{Origin:'https://elsewhere.example'}});assert.equal(other.headers.get('Access-Control-Allow-Origin'),null);
+});
+test('writes and arbitrary/private keys have no public route',async()=>{
+  const f=await fixture();assert.equal((await f.request('/catalogue.json',{method:'POST',body:'bad'})).status,405);
+  for(const path of ['/archive-private/secret','/media/../../private','/r/old/media/'+uuid+'/original','/r/'+f.data.revision+'/media/00000000-0000-0000-0000-000000000000/original'])assert.equal((await f.request(path)).status,404);
+  const opts=await f.request('/catalogue.json',{method:'OPTIONS',headers:{Origin:'https://vasilisab.github.io'}});assert.equal(opts.status,204);assert(!opts.headers.get('Access-Control-Allow-Methods').includes('POST'));
+});
+test('bad manifest references and duplicate IDs are rejected',async()=>{
+  const f=await fixture();const changed=structuredClone(f.data);changed.assets[0].media.original.bucket='archive-private';assert.throws(()=>validatePublication(changed,f.env));
+  const duplicate=structuredClone(f.data);duplicate.assets.push(duplicate.assets[0]);assert.throws(()=>validatePublication(duplicate,f.env));
+});
+test('manifest tampering or unseeded inventory fails closed',async()=>{
+  const f=await fixture();f.env.PUBLICATION_SHA256='0'.repeat(64);const result=await f.request('/catalogue.json');assert.equal(result.status,503);assert(!((await result.text()).includes('pilot/')));
+  const missing=await fixture();missing.env.ARCHIVE_DB={prepare(){return {bind(){return {async first(){return null;}};}};}};
+  assert.equal((await missing.request('/healthz')).status,503);
+});
+test('changed objects and conditional-read races do not serve unverified bytes',async()=>{
+  const f=await fixture();f.stores.originals.get(f.data.assets[0].media.original.key).bytes=Buffer.from('changed');assert.equal((await f.request(f.path('original'))).status,503);
+  const race=await fixture();race.env.ORIGINALS_BUCKET.get=async()=>({size:10});assert.equal((await race.request(race.path('original'))).status,503);
+});

@@ -1,0 +1,70 @@
+name: Deploy archive API
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: archive-api-production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Test read-only API
+        run: node --test archive-api/worker.test.mjs
+      - name: Download private inventory seed
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: archive-api
+          wranglerVersion: '4'
+          command: r2 object get archive-private/pilot/e6bcc406fdf8230812fc808dddcf7070/deploy/abc9717fda1f7903126b3074157a3b116e017c3965b0ee74cd07c70131ad8391.sql --remote --jurisdiction eu --file /tmp/archive-inventory.sql
+      - name: Verify the private inventory seed
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          from pathlib import Path
+          assert hashlib.sha256(Path('/tmp/archive-inventory.sql').read_bytes()).hexdigest() == 'abc9717fda1f7903126b3074157a3b116e017c3965b0ee74cd07c70131ad8391'
+          PY
+      - name: Apply inventory schema and verified data
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: archive-api
+          wranglerVersion: '4'
+          command: d1 execute archive-catalogue --remote --file /tmp/archive-inventory.sql
+      - name: Download publication for end-to-end verification
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: archive-api
+          wranglerVersion: '4'
+          command: r2 object get archive-private/pilot/e6bcc406fdf8230812fc808dddcf7070/publications/8c2e9f59f60266ebf7ebd7e57eed8254f2d5dda3d53ea468c7f2de49249f2733.json --remote --jurisdiction eu --file /tmp/archive-publication.json
+      - name: Verify publication integrity before deployment
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          from pathlib import Path
+          assert hashlib.sha256(Path('/tmp/archive-publication.json').read_bytes()).hexdigest() == '8c2e9f59f60266ebf7ebd7e57eed8254f2d5dda3d53ea468c7f2de49249f2733'
+          PY
+      - name: Deploy read-only API
+        id: deploy
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: archive-api
+          wranglerVersion: '4'
+          command: deploy
+      - name: Verify the deployed catalogue and media
+        env:
+          ARCHIVE_API_URL: ${{ steps.deploy.outputs.deployment-url }}
+        run: python3 archive-api/check_api.py --publication /tmp/archive-publication.json
+      - name: Remove temporary private seed
+        if: always()
+        run: rm -f /tmp/archive-inventory.sql /tmp/archive-publication.json

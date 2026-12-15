@@ -1,0 +1,36 @@
+{
+  "name": "archive-api",
+  "main": "worker.mjs",
+  "account_id": "f4e30ed37ea79104e35709371c5febba",
+  "compatibility_date": "2026-12-15",
+  "workers_dev": true,
+  "vars": {
+    "ALLOWED_ORIGINS": "https://vasilisab.github.io",
+    "PUBLICATION_KEY": "pilot/e6bcc406fdf8230812fc808dddcf7070/publications/8c2e9f59f60266ebf7ebd7e57eed8254f2d5dda3d53ea468c7f2de49249f2733.json",
+    "PUBLICATION_SHA256": "8c2e9f59f60266ebf7ebd7e57eed8254f2d5dda3d53ea468c7f2de49249f2733"
+  },
+  "r2_buckets": [
+    {
+      "binding": "PRIVATE_BUCKET",
+      "bucket_name": "archive-private",
+      "jurisdiction": "eu"
+    },
+    {
+      "binding": "ORIGINALS_BUCKET",
+      "bucket_name": "archive-originals",
+      "jurisdiction": "eu"
+    },
+    {
+      "binding": "PREVIEWS_BUCKET",
+      "bucket_name": "archive-previews",
+      "jurisdiction": "eu"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "ARCHIVE_DB",
+      "database_name": "archive-catalogue",
+      "database_id": "79aec567-5a30-4002-94af-150c4be6cc2b"
+    }
+  ]
+}
