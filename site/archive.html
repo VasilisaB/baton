@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="images, made and kept. an archive by vasya baton.">
+  <meta name="theme-color" content="#f2f3f5">
+  <title>archive / vasya</title>
+  <link rel="stylesheet" href="https://use.typekit.net/fxe5fqp.css">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="archive.css">
+  <script src="navigation.js" defer></script>
+  <script type="module" src="archive/app.js"></script>
+</head>
+<body class="archive-page">
+  <a class="skip-link" href="#content">skip to images</a>
+  <header class="site-header grid">
+    <a class="site-name" href="./">vasya baton</a>
+    <a href="archive.html" aria-current="page" data-gallery-link>archive</a>
+    <a href="./">home</a>
+    <a href="contact.html">contact</a>
+  </header>
+  <main id="content">
+    <section class="archive-gallery" id="gallery-view" aria-labelledby="archive-title">
+      <div class="archive-title grid">
+        <h1 class="medium" id="archive-title">archive</h1>
+        <p class="archive-scope" id="result-scope">all images</p>
+        <p class="archive-count" id="image-count" aria-live="polite" aria-atomic="true">loading…</p>
+      </div>
+      <form class="archive-controls" id="archive-controls" role="search" aria-label="search and filter images">
+        <div class="archive-toolbar grid">
+          <label class="archive-search">
+            <span class="visually-hidden">search filenames or tags</span>
+            <input id="archive-search" name="q" type="search" placeholder="search" autocomplete="off" spellcheck="false">
+          </label>
+          <button class="text-action" id="filter-toggle" type="button" aria-expanded="false" aria-controls="archive-filters">filter</button>
+          <label class="archive-sort">
+            <span class="visually-hidden">sort images</span>
+            <select class="text-select" name="sort" id="archive-sort">
+              <option value="newest">newest first</option>
+              <option value="oldest">oldest first</option>
+              <option value="filename">filename a–z</option>
+            </select>
+          </label>
+        </div>
+        <div class="archive-filters" id="archive-filters" hidden>
+          <fieldset>
+            <legend>date</legend>
+            <label>
+              <span class="visually-hidden">filter by date</span>
+              <select class="text-select" id="date-filter" name="date">
+                <option value="all">all dates</option>
+                <option value="dated">with a date</option>
+                <option value="unknown">unknown date</option>
+                <option value="range">date range</option>
+              </select>
+            </label>
+            <div class="date-range" id="date-range" hidden>
+              <label>from<input type="date" name="from" id="date-from"></label>
+              <label>to<input type="date" name="to" id="date-to"></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>format</legend>
+            <label>
+              <span class="visually-hidden">filter by file format</span>
+              <select class="text-select" id="format-filter" name="format"><option value="all">all formats</option></select>
+            </label>
+          </fieldset>
+        </div>
+      </form>
+      <div class="archive-results" id="archive-results" aria-busy="true">
+        <div class="gallery-state" id="gallery-state" role="status">
+          <p id="gallery-message">loading images…</p>
+          <button class="text-action underlined" id="retry-catalogue" type="button" hidden>try again</button>
+          <button class="text-action underlined" id="reset-filters" type="button" hidden>clear search and filters</button>
+        </div>
+        <ul class="archive-grid" id="image-grid" aria-label="archive images"></ul>
+      </div>
+      <div class="archive-end grid">
+        <p id="end-count"></p>
+        <a href="#content">back to top</a>
+      </div>
+      <p class="catalogue-note" id="catalogue-note" hidden>sample catalogue. three portfolio images, shown twice.</p>
+      <noscript><p class="catalogue-note">please enable javascript to browse the archive.</p></noscript>
+    </section>
+    <section class="archive-detail" id="detail-view" aria-labelledby="detail-title" hidden>
+      <a class="detail-back text-action" id="detail-back" href="archive.html">back to archive</a>
+      <div class="detail-layout">
+        <div class="detail-preview" id="detail-preview"></div>
+        <div class="detail-information">
+          <h1 class="medium" id="detail-title" tabindex="-1"></h1>
+          <div class="file-information" id="file-information"></div>
+          <div class="original-action" id="original-action"></div>
+          <nav class="image-navigation" aria-label="image navigation">
+            <button type="button" class="text-action" id="previous-image">previous</button>
+            <button type="button" class="text-action" id="next-image">next</button>
+          </nav>
+          <p class="detail-position" id="detail-position" aria-live="polite"></p>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
