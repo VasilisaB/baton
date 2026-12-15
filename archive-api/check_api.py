@@ -56,6 +56,9 @@ def main():
             return reply.status,reply.headers,body
 
     status,headers,body = initial_catalogue(request,base+"/catalogue.json")
+    if status != 200:
+        print("Public catalogue error response: HTTP "+str(status)+", server="+str(headers.get("Server"))+", type="+str(headers.get("Content-Type"))+", cf-ray="+str(headers.get("CF-Ray")),flush=True)
+        print("Public error text: "+body[:500].decode("utf-8","replace").replace("\n"," "),flush=True)
     assert status==200, "Catalogue status: "+str(status)
     assert headers.get("Access-Control-Allow-Origin")==ORIGIN, "Catalogue CORS: "+repr(headers.get("Access-Control-Allow-Origin"))
     assert headers.get_content_type()=="application/json"
