@@ -109,6 +109,13 @@ def main():
     def head(task):
         url,kind,record = task
         status,h,body = request(url,"HEAD")
+        # A media request can reach an older isolate during rollout even after
+        # another isolate has returned the new catalogue. Keep this bounded;
+        # permanently missing retained objects still fail verification.
+        for delay in (1,2,4):
+            if status != 404: break
+            time.sleep(delay)
+            status,h,body = request(url,"HEAD")
         assert status==200 and body==b"" and h.get("Access-Control-Allow-Origin")==ORIGIN, (
             'Media HEAD failed: '+url+' status='+str(status)+' cors='+repr(h.get('Access-Control-Allow-Origin'))+
             ' type='+repr(h.get('Content-Type'))+' cf-ray='+repr(h.get('CF-Ray')))
