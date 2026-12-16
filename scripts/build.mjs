@@ -7,7 +7,7 @@ await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 await cp(new URL('site/', root), out, { recursive: true });
 // Keep new motion code and its styles together for visitors with cached pages.
-for (const asset of ['styles.css', 'archive.css', 'motion.js', 'archive/app.js']) {
+for (const asset of ['styles.css', 'archive.css', 'motion.js', 'archive/app.js', 'scroll.js', 'vendor/lenis-1.3.30.min.js', 'vendor/lenis-1.3.30.css']) {
   const version = createHash('sha256').update(await readFile(new URL(asset, out))).digest('hex').slice(0, 12);
   for (const page of ['index.html', 'contact.html', 'archive.html']) {
     const target = new URL(page, out);

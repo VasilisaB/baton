@@ -199,6 +199,7 @@ function restoreGallery(onRestored = () => {}) {
 }
 
 function renderRoute({ restore = false, focus = false } = {}) {
+  document.dispatchEvent(new Event('archive:view-start'));
   const isDetail = Boolean(view.image);
   const section = isDetail ? detail : gallery;
   const version = ++routeVersion;
