@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="https://use.typekit.net/fxe5fqp.css">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="archive.css">
+  <script src="motion.js"></script>
   <script type="module" src="archive/app.js"></script>
 </head>
 <body class="archive-page">
@@ -23,7 +24,7 @@
     <section class="archive-gallery" id="gallery-view" aria-labelledby="archive-title">
       <form class="archive-controls" id="archive-controls" role="search" aria-label="search and filter images">
         <div class="archive-title grid">
-          <h1 class="medium" id="archive-title">archive</h1>
+          <h1 class="medium" id="archive-title" data-reveal><span class="reveal-mask"><span class="reveal-line">archive</span></span></h1>
           <p class="archive-mobile-count" id="mobile-count" aria-live="polite">loading…</p>
           <div class="archive-date" id="archive-date">
             <button class="date-toggle text-action" id="date-toggle" type="button" aria-expanded="false" aria-controls="date-popover" aria-haspopup="dialog"><span class="control-label">date</span><span id="date-value">all dates</span></button>

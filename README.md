@@ -14,4 +14,8 @@ Static home and contact pages built from section 2 of the port 2026 Figma file, 
 
 Noka Light is loaded from the owner's Adobe Fonts web project `portfolio 2026` (`fxe5fqp`). Keep that project active in Adobe Fonts. Desktop font files are never published.
 
+Motion adapts the masked line reveals and gentle ease-out fades seen in [Squarespace Foundations](https://brand.squarespace.com/photography). The header and page containers never translate. Text masks are authored in HTML, fonts settle before the entrance, image dimensions reserve space, and the scrollbar gutter stays consistent across pages. Reduced-motion preferences preserve direct navigation. Gallery Back restores scrolling before revealing its content.
+
+The build fingerprints the motion scripts and styles so browsers load a matching version after deployment. Motion checks cover deferred fonts, native downloads and modified links, resource failure, reduced motion and Back/forward cache restoration.
+
 Original React source remains in git history and the `src` directory; production is built from `site/` only.

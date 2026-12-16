@@ -8,6 +8,7 @@
   <title>vasya / a personal archive</title>
   <link rel="stylesheet" href="https://use.typekit.net/fxe5fqp.css">
   <link rel="stylesheet" href="styles.css">
+  <script src="motion.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#content">skip to the archive</a>
@@ -18,22 +19,22 @@
     <a href="contact.html">contact</a>
   </header>
   <main class="home-gallery grid" id="content">
-    <h1 class="greeting medium">hi, i'm vasya</h1>
+    <h1 class="greeting medium" data-reveal><span class="reveal-mask"><span class="reveal-line">hi, i'm vasya</span></span></h1>
     <p class="introduction">placeholder bla bla</p>
     <figure class="sheep">
-      <img src="assets/sheep.png" width="316" height="397" alt="a softly pixelated white sheep, facing forwards" decoding="async">
+      <img src="assets/sheep.png" width="316" height="397" alt="a softly pixelated white sheep, facing forwards" decoding="async" data-motion-media>
       <figcaption>a sheep</figcaption>
     </figure>
     <figure class="interior">
-      <img src="assets/interior.png" width="1268" height="595" alt="a sheep in an interior, rendered in a blue, grey and pink pixel pattern" decoding="async">
+      <img src="assets/interior.png" width="1268" height="595" alt="a sheep in an interior, rendered in a blue, grey and pink pixel pattern" decoding="async" data-motion-media>
       <figcaption>lorem placeholder ipsum</figcaption>
     </figure>
     <figure class="lamb">
-      <img src="assets/lamb.png" width="181" height="138" alt="a small white lamb" loading="lazy" decoding="async">
+      <img src="assets/lamb.png" width="181" height="138" alt="a small white lamb" loading="lazy" decoding="async" data-motion-media>
       <figcaption>and another one</figcaption>
     </figure>
     <section class="closing-note">
-      <h2 class="medium">things i make,<br>things i keep</h2>
+      <h2 class="medium" data-reveal><span class="reveal-mask"><span class="reveal-line">things i make,</span></span><span class="reveal-mask"><span class="reveal-line" style="--line: 1">things i keep</span></span></h2>
       <p>i will put something else here soon</p>
     </section>
   </main>

@@ -9,7 +9,8 @@
   --large: 112px;
 }
 *, *::before, *::after { box-sizing: border-box; }
-html { background: var(--paper); scroll-behavior: smooth; }
+html { background: var(--paper); scroll-behavior: smooth; scrollbar-gutter: stable; }
+@supports not (scrollbar-gutter: stable) { html { overflow-y: scroll; } }
 body {
   margin: 0;
   color: var(--ink);
@@ -62,6 +63,20 @@ img { display: block; max-width: 100%; height: auto; object-fit: contain; }
 .visitor figcaption { margin-top: 32.32px; }
 .elsewhere { grid-column: 4; grid-row: 4; }
 .contact-footer { margin-left: 44px; margin-right: 20px; }
+.reveal-mask { display: block; overflow: clip; overflow-clip-margin: .12em; }
+.reveal-line { display: block; }
+html[data-motion="pending"] main,
+html[data-motion="pending"] .site-footer,
+html[data-motion="ready"] [data-view-motion="pending"] { opacity: 0; }
+html[data-font-pending] .site-header { visibility: hidden; }
+html:is([data-motion="pending"], [data-motion="ready"]) [data-reveal]:not(.reveal-active) .reveal-line { opacity: 0; transform: translate3d(0, 105%, 0); }
+html[data-motion="ready"] .reveal-active .reveal-line:not([data-reveal-done]) { animation: line-reveal 850ms cubic-bezier(.215, .61, .355, 1) calc(var(--line, 0) * 70ms) both; }
+html:is([data-motion="pending"], [data-motion="ready"]) img[data-motion-media] { opacity: 0; transition: opacity 650ms cubic-bezier(.215, .61, .355, 1); }
+html:is([data-motion="pending"], [data-motion="ready"]) img[data-media-ready] { opacity: 1; }
+@keyframes line-reveal {
+  from { opacity: 0; transform: translate3d(0, 105%, 0); }
+  to { opacity: 1; transform: none; }
+}
 ::selection { color: var(--paper); background: var(--ink); }
 .skip-link { position: fixed; top: 8px; left: 32px; z-index: 20; padding: 8px; background: var(--paper); transform: translateY(-200%); }
 .skip-link:focus { transform: none; }
@@ -101,4 +116,8 @@ img { display: block; max-width: 100%; height: auto; object-fit: contain; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
+  html[data-motion] main, html[data-motion] .site-footer, html[data-motion] [data-view-motion] { opacity: 1; }
+  html[data-motion] [data-reveal] .reveal-line { opacity: 1; transform: none; animation: none; }
+  html[data-motion] img[data-motion-media] { opacity: 1; transition: none; }
+  html[data-font-pending] .site-header { visibility: visible; }
 }

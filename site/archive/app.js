@@ -12,6 +12,7 @@ let galleryScroll = history.state?.archiveScroll || 0;
 let returnFocus = history.state?.archiveFocus || '';
 let ready = false;
 let restoringScroll = false;
+let routeVersion = 0;
 history.scrollRestoration = 'manual';
 
 function node(tag, className, text) {
@@ -33,6 +34,7 @@ function preview(asset, large = false) {
   img.alt = large ? asset.filename : '';
   img.decoding = 'async';
   img.loading = large ? 'eager' : 'lazy';
+  img.setAttribute('data-motion-media', '');
   if (asset.width && asset.height) { img.width = asset.width; img.height = asset.height; }
   img.addEventListener('error', () => {
     wrapper.replaceChildren(node('span', 'preview-failed', 'preview unavailable'));
@@ -180,31 +182,38 @@ function renderDetail() {
   $('detail-position').textContent = index >= 0 ? `${index + 1} of ${results.length}` : 'outside the current results';
 }
 
-function restoreGallery() {
+function restoreGallery(onRestored = () => {}) {
   // Preview slots have a fixed aspect ratio, so restored scrolling does not
   // depend on image downloads. Two frames let hidden content re-enter layout.
   restoringScroll = true;
   const top = galleryScroll;
+  const version = routeVersion;
   requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (version !== routeVersion) return;
     window.scrollTo({ top, behavior: 'instant' });
     if (returnFocus) {
       [...$('image-grid').querySelectorAll('a')].find(link => link.dataset.imageId === returnFocus)?.focus({ preventScroll: true });
     }
-    requestAnimationFrame(() => { restoringScroll = false; });
+    requestAnimationFrame(() => { if (version === routeVersion) { restoringScroll = false; onRestored(); } });
   }));
 }
 
 function renderRoute({ restore = false, focus = false } = {}) {
   const isDetail = Boolean(view.image);
+  const section = isDetail ? detail : gallery;
+  const version = ++routeVersion;
+  if (document.documentElement.dataset.motion === 'ready') section.dataset.viewMotion = 'pending';
+  const reveal = () => { if (version === routeVersion) document.dispatchEvent(new CustomEvent('archive:view-ready', { detail: section })); };
   gallery.hidden = isDetail;
   detail.hidden = !isDetail;
   if (isDetail) {
     renderDetail();
     window.scrollTo({ top: 0, behavior: 'instant' });
     if (focus) $('detail-title').focus({ preventScroll: true });
+    requestAnimationFrame(reveal);
   } else {
     document.title = 'archive / vasya';
-    if (restore) restoreGallery();
+    if (restore) restoreGallery(reveal); else requestAnimationFrame(reveal);
   }
 }
 
@@ -275,6 +284,8 @@ async function start() {
     $('image-count').textContent = $('mobile-count').textContent = 'unavailable';
     $('archive-results').setAttribute('aria-busy', 'false');
     $('retry-catalogue').hidden = false;
+  } finally {
+    document.dispatchEvent(new Event('archive:ready'));
   }
 }
 
@@ -375,5 +386,6 @@ addEventListener('scroll', () => {
   });
 }, { passive: true });
 addEventListener('pageshow', event => { if (event.persisted && !view.image) restoreGallery(); });
+addEventListener('pagehide', () => { ++routeVersion; restoringScroll = false; });
 syncControls();
 start();
