@@ -134,7 +134,8 @@ async function media(request, env, asset, kind) {
   headers.set('ETag', etag);
   headers.set('Last-Modified', head.uploaded.toUTCString());
   headers.set('Accept-Ranges', 'bytes');
-  headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+  // Revalidate access so a later withdrawal can also stop previously visited URLs.
+  headers.set('Cache-Control', 'public, max-age=0, must-revalidate');
   headers.set('Content-Disposition', kind === 'original' ? downloadName(asset.filename) : 'inline');
   if (request.headers.has('If-Match') && !matches(request.headers.get('If-Match'), etag)) return response(request, env, 'Precondition failed', 412);
   if (matches(request.headers.get('If-None-Match'), etag, true)) return new Response(null, {status:304, headers});

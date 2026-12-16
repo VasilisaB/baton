@@ -107,7 +107,9 @@ def main():
     def head(task):
         url,kind,record = task
         status,h,body = request(url,"HEAD")
-        assert status==200 and body==b"" and h.get("Access-Control-Allow-Origin")==ORIGIN
+        assert status==200 and body==b"" and h.get("Access-Control-Allow-Origin")==ORIGIN, (
+            'Media HEAD failed: '+url+' status='+str(status)+' cors='+repr(h.get('Access-Control-Allow-Origin'))+
+            ' type='+repr(h.get('Content-Type'))+' cf-ray='+repr(h.get('CF-Ray')))
         assert int(h["Content-Length"])==record["bytes"] and h["ETag"]==record["etag"]
         assert h.get_content_type()==("image/jpeg" if kind=="original" else "image/webp")
         assert h.get("Accept-Ranges")=="bytes"

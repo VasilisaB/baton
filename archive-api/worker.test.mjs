@@ -31,6 +31,10 @@ async function fixture({multiplePlans = false, withdrawn = false} = {}) {
     other.importPlanId='c'.repeat(32);other.previousRevisions=[];
     for (const [kind,record] of Object.entries(other.media)) {
       record.key=record.key.replace(planId,other.importPlanId);
+      if(withdrawn) {
+        record.key=record.key.replace(originalSha,sha('ABCDEFGHIJ'));
+        if(kind==='original') record.sha256=sha('ABCDEFGHIJ');
+      }
       const store=kind==='original'?stores.originals:stores.previews;
       store.set(record.key,store.get(data.assets[0].media[kind].key));
     }
@@ -169,5 +173,20 @@ test('withdrawn originals and previews return 404 under old and filtered revisio
   assert.equal(catalogue.revision,f.data.revision+'-'+exclusions.revision);
   for(const revision of [f.data.revision,catalogue.revision,'jpeg-previous']) {
     for(const kind of ['thumb','preview','large','original'])assert.equal((await f.request(`/r/${revision}/media/${uuid}/${kind}`,{method:'HEAD'})).status,404);
+  }
+});
+test('filtered catalogue links keep serving all media for retained photos',async()=>{
+  const f=await fixture({multiplePlans:true,withdrawn:true});
+  const catalogue=await (await f.request('/catalogue.json')).json();
+  assert.equal(catalogue.assets.length,1);
+  assert.equal(catalogue.revision,f.data.revision+'-'+exclusions.revision);
+  const asset=catalogue.assets[0];
+  for(const field of ['previewUrl','largePreviewUrl','originalUrl']) {
+    const url=new URL(asset[field]);
+    const head=await f.request(url.pathname,{method:'HEAD',headers:{Origin:'https://vasilisab.github.io'}});
+    assert.equal(head.status,200);
+    assert.equal(head.headers.get('Cache-Control'),'public, max-age=0, must-revalidate');
+    assert.equal((await f.request(url.pathname)).status,200);
+    assert.equal((await f.request(url.pathname.replace(catalogue.revision,f.data.revision),{method:'HEAD'})).status,200);
   }
 });
