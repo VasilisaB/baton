@@ -6,8 +6,8 @@
   "workers_dev": true,
   "vars": {
     "ALLOWED_ORIGINS": "https://vasilisab.github.io",
-    "PUBLICATION_KEY": "pilot/e6bcc406fdf8230812fc808dddcf7070/publications/8c2e9f59f60266ebf7ebd7e57eed8254f2d5dda3d53ea468c7f2de49249f2733.json",
-    "PUBLICATION_SHA256": "8c2e9f59f60266ebf7ebd7e57eed8254f2d5dda3d53ea468c7f2de49249f2733"
+    "PUBLICATION_KEY": "pilot/e6bcc406fdf8230812fc808dddcf7070/publications/899bbb571018d807d5932db92f2d7595add2d7c63279556cd91704fc9c400abe.json",
+    "PUBLICATION_SHA256": "899bbb571018d807d5932db92f2d7595add2d7c63279556cd91704fc9c400abe"
   },
   "r2_buckets": [
     {

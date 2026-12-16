@@ -3,6 +3,7 @@ const MAX_MANIFEST_BYTES = 5_000_000;
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const SHA = /^[a-f0-9]{64}$/;
 const REV = /^[a-z0-9-]{1,60}$/;
+const PLAN = /^[a-f0-9]{32}$/;
 let cached = null;
 
 export function rangeFor(header, size) {
@@ -55,12 +56,17 @@ function objectRecord(value, bucket, prefix) {
       !Number.isSafeInteger(value.bytes) || value.bytes <= 0 || typeof value.etag !== 'string' || !/^"[^"\r\n]+"$/.test(value.etag)) throw new Error('Invalid media reference');
 }
 export function validatePublication(data, env) {
-  if (data.schemaVersion !== 1 || !REV.test(data.revision) || !Array.isArray(data.assets) || !data.assets.length || data.assets.length > 10_000 ||
-      !/^[a-f0-9]{32}$/.test(data.planId) || !/^[a-f0-9]{20}$/.test(data.renderContractId)) throw new Error('Invalid publication');
+  if (![1,2].includes(data.schemaVersion) || !REV.test(data.revision) || !Array.isArray(data.assets) || !data.assets.length || data.assets.length > 10_000 ||
+      !PLAN.test(data.planId) || !/^[a-f0-9]{20}$/.test(data.renderContractId)) throw new Error('Invalid publication');
   const assets = new Map();
-  const originalPrefix = `pilot/${data.planId}/files/`;
-  const previewPrefix = `pilot/${data.planId}/previews/${data.renderContractId}/`;
   for (const asset of data.assets) {
+    const planId = data.schemaVersion === 1 ? data.planId : asset.importPlanId;
+    if (!PLAN.test(planId || '')) throw new Error('Invalid asset import');
+    const previous = data.schemaVersion === 2 ? asset.previousRevisions : [];
+    if (!Array.isArray(previous) || previous.length > 20 || new Set(previous).size !== previous.length ||
+        previous.some(value => typeof value !== 'string' || !REV.test(value) || value === data.revision)) throw new Error('Invalid previous revisions');
+    const originalPrefix = `pilot/${planId}/files/`;
+    const previewPrefix = `pilot/${planId}/previews/${data.renderContractId}/`;
     if (!UUID.test(asset.id) || assets.has(asset.id) || typeof asset.filename !== 'string' || !asset.filename || asset.filename.length > 512 ||
         !/\.(?:jpg|jpeg)$/i.test(asset.filename) || /[\x00-\x1f\x7f/\\]/.test(asset.filename) ||
         !Number.isSafeInteger(asset.width) || asset.width <= 0 || !Number.isSafeInteger(asset.height) || asset.height <= 0 ||
@@ -95,7 +101,7 @@ async function publication(env) {
   try { return await promise; } catch (error) { if (cached?.promise === promise) cached = null; throw error; }
 }
 function catalogue(data, origin) {
-  return {isSample:false, revision:data.revision, scope:'JPEG pilot', fullCollection:false,
+  return {isSample:false, revision:data.revision, scope:data.schemaVersion === 1 ? 'JPEG pilot' : 'JPEG archive', fullCollection:false,
     assets:data.assets.map(asset => {
       const base = `${origin}/r/${data.revision}/media/${asset.id}`;
       return {id:asset.id, filename:asset.filename, mediaType:'image/jpeg', width:asset.width, height:asset.height,
@@ -163,7 +169,7 @@ export default {
         return new Response(request.method === 'HEAD' ? null : bytes,{status:200,headers});
       }
       const asset = data.assetsById.get(match[2]);
-      if (match[1] !== data.revision || !asset) return response(request,env,'Not found',404);
+      if (!asset || (match[1] !== data.revision && !(data.schemaVersion === 2 && asset.previousRevisions.includes(match[1])))) return response(request,env,'Not found',404);
       return await media(request,env,asset,match[3]);
     } catch { return response(request,env,'Archive temporarily unavailable',503); }
   }

@@ -68,7 +68,7 @@ def main():
     assert catalogue["isSample"] is False and catalogue["revision"]==expected["revision"]
     assets = catalogue["assets"]
     assert len(assets)==len(expected_by_id) and {asset["id"] for asset in assets}==set(expected_by_id)
-    assert not any(key in body.decode() for key in ('"relativePath"','"b2"','"sha256"','"sourceMtimeNs"','pilot/'))
+    assert not any(key in body.decode() for key in ('"relativePath"','"b2"','"sha256"','"sourceMtimeNs"','"importPlanId"','"previousRevisions"','pilot/'))
     tasks = []
     for asset in assets:
         item = expected_by_id[asset["id"]]
@@ -99,11 +99,25 @@ def main():
     assert status==416 and h["Content-Range"]=="bytes */"+str(record["bytes"])
     status,h,_ = request(first["originalUrl"],headers={"If-None-Match":record["etag"]})
     assert status==304
-    # End-to-end checks for one unchanged original and its gallery preview.
-    for field,kind in (("originalUrl","original"),("previewUrl","preview")):
-        item = expected_by_id[first["id"]]["media"][kind]
-        status,h,body = request(first[field],limit=item["bytes"])
-        assert status==200 and len(body)==item["bytes"] and hashlib.sha256(body).hexdigest()==item["sha256"]
+    # One unchanged original and gallery preview per completed import, not only the old pilot.
+    samples = {}
+    for asset in assets:
+        item = expected_by_id[asset["id"]]
+        samples.setdefault(item.get("importPlanId",expected["planId"]),asset)
+    for asset in samples.values():
+        for field,kind in (("originalUrl","original"),("previewUrl","preview")):
+            item = expected_by_id[asset["id"]]["media"][kind]
+            status,h,body = request(asset[field],limit=item["bytes"])
+            assert status==200 and len(body)==item["bytes"] and hashlib.sha256(body).hexdigest()==item["sha256"]
+    retained = next((item for item in expected["assets"] if item.get("previousRevisions")),None)
+    if retained:
+        previous = retained["previousRevisions"][0]
+        old_url = base+"/r/"+previous+"/media/"+retained["id"]+"/original"
+        status,h,_ = request(old_url,"HEAD")
+        assert status==200 and h["ETag"]==retained["media"]["original"]["etag"]
+        added = next((item for item in expected["assets"] if previous not in item.get("previousRevisions",[])),None)
+        if added:
+            assert request(base+"/r/"+previous+"/media/"+added["id"]+"/original","HEAD")[0]==404
     assert request(base+"/catalogue.json","POST")[0]==405
     assert request(base+"/archive-private/secret")[0]==404
     status,h,_ = request(base+"/catalogue.json","OPTIONS")
@@ -120,7 +134,7 @@ def main():
 if __name__=="__main__":
     try:raise SystemExit(main())
     except Exception as error:
-        print("API CHECK FAILED ("+type(error).__name__+"). Keep the website on sample data.",flush=True)
+        print("API CHECK FAILED ("+type(error).__name__+"). Do not switch the frontend; review or roll back this publication.",flush=True)
         # This checker uses only public unauthenticated URLs; show the failing line.
         traceback.print_exc()
         raise SystemExit(1)

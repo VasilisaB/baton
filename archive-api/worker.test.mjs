@@ -7,7 +7,7 @@ const {default:worker, rangeFor, validatePublication} = await import(modulePath)
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const uuid = '11111111-2222-3333-4444-555555555555';
 let counter = 0;
-async function fixture() {
+async function fixture({multiplePlans = false} = {}) {
   const planId = 'a'.repeat(32), contract = 'b'.repeat(20);
   const stores = {originals:new Map(),previews:new Map()};
   function add(store,bucket,key,data) {
@@ -20,6 +20,20 @@ async function fixture() {
   for (const [kind,edge] of [['thumb',256],['preview',768],['large',2048]]) media[kind]=add(stores.previews,'archive-previews',`pilot/${planId}/previews/${contract}/${originalSha}/${edge}.webp`,'synthetic-'+kind);
   const data={schemaVersion:1,planId,renderContractId:contract,revision:`jpeg-test-${++counter}`,
     assets:[{id:uuid,filename:'photo-ä.jpg',width:100,height:200,capturedAt:null,media}]};
+  if (multiplePlans) {
+    data.schemaVersion=2;
+    data.assets[0].importPlanId=planId;
+    data.assets[0].previousRevisions=['jpeg-previous'];
+    const other=structuredClone(data.assets[0]);
+    other.id='66666666-7777-8888-9999-000000000000';
+    other.importPlanId='c'.repeat(32);other.previousRevisions=[];
+    for (const [kind,record] of Object.entries(other.media)) {
+      record.key=record.key.replace(planId,other.importPlanId);
+      const store=kind==='original'?stores.originals:stores.previews;
+      store.set(record.key,store.get(data.assets[0].media[kind].key));
+    }
+    data.assets.push(other);
+  }
   const manifest=Buffer.from(JSON.stringify(data)), digest=sha(manifest);
   function bucket(store) {
     return {
@@ -38,7 +52,7 @@ async function fixture() {
   const env={ALLOWED_ORIGINS:'https://vasilisab.github.io',PUBLICATION_KEY:`pilot/${planId}/publications/${digest}.json`,PUBLICATION_SHA256:digest,
     PRIVATE_BUCKET:{async get(){return {size:manifest.length,async arrayBuffer(){return manifest.buffer.slice(manifest.byteOffset,manifest.byteOffset+manifest.byteLength);}};}},
     ORIGINALS_BUCKET:bucket(stores.originals),PREVIEWS_BUCKET:bucket(stores.previews),
-    ARCHIVE_DB:{prepare(sql){return {bind(){return {async first(){return sql.includes('COUNT') ? {n:1} : {asset_count:1,manifest_sha256:digest};}};}};}}};
+    ARCHIVE_DB:{prepare(sql){return {bind(){return {async first(){return sql.includes('COUNT') ? {n:data.assets.length} : {asset_count:data.assets.length,manifest_sha256:digest};}};}};}}};
   const request=(path,options={})=>worker.fetch(new Request('https://archive.example'+path,options),env);
   const path=kind=>`/r/${data.revision}/media/${uuid}/${kind}`;
   return {env,data,stores,request,path};
@@ -101,4 +115,29 @@ test('manifest tampering or unseeded inventory fails closed',async()=>{
 test('changed objects and conditional-read races do not serve unverified bytes',async()=>{
   const f=await fixture();f.stores.originals.get(f.data.assets[0].media.original.key).bytes=Buffer.from('changed');assert.equal((await f.request(f.path('original'))).status,503);
   const race=await fixture();race.env.ORIGINALS_BUCKET.get=async()=>({size:10});assert.equal((await race.request(race.path('original'))).status,503);
+});
+test('completed imports share one catalogue while retaining exact per-import keys',async()=>{
+  const f=await fixture({multiplePlans:true});
+  assert.equal(validatePublication(f.data,f.env).assetsById.size,2);
+  const result=await f.request('/catalogue.json');assert.equal(result.status,200);
+  const value=await result.json();assert.equal(value.assets.length,2);assert.equal(value.scope,'JPEG archive');
+  assert(!JSON.stringify(value).includes('importPlanId'));assert(!JSON.stringify(value).includes('previousRevisions'));
+  for(const asset of value.assets) assert.equal((await f.request(new URL(asset.originalUrl).pathname)).status,200);
+  for(const bad of [undefined,'../private','a'.repeat(31),'d'.repeat(32)]) {
+    const changed=structuredClone(f.data);changed.assets[1].importPlanId=bad;
+    assert.throws(()=>validatePublication(changed,f.env));
+  }
+  const cross=structuredClone(f.data);cross.assets[1].media.preview.key=cross.assets[0].media.preview.key;
+  assert.throws(()=>validatePublication(cross,f.env));
+});
+test('previous media URLs work only for explicitly retained unchanged assets',async()=>{
+  const f=await fixture({multiplePlans:true});
+  const old='/r/jpeg-previous/media/';
+  assert.equal((await f.request(old+uuid+'/original')).status,200);
+  assert.equal((await f.request(old+f.data.assets[1].id+'/original')).status,404);
+  assert.equal((await f.request('/r/arbitrary/media/'+uuid+'/original')).status,404);
+  for(const aliases of [undefined,['../private'],['same','same'],[f.data.revision],Array(21).fill('old')]) {
+    const changed=structuredClone(f.data);changed.assets[0].previousRevisions=aliases;
+    assert.throws(()=>validatePublication(changed,f.env));
+  }
 });

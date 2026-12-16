@@ -21,13 +21,13 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: archive-api
           wranglerVersion: '4'
-          command: r2 object get archive-private/pilot/e6bcc406fdf8230812fc808dddcf7070/deploy/abc9717fda1f7903126b3074157a3b116e017c3965b0ee74cd07c70131ad8391.sql --remote --jurisdiction eu --file /tmp/archive-inventory.sql
+          command: r2 object get archive-private/pilot/e6bcc406fdf8230812fc808dddcf7070/deploy/4bffa182d8cb2d3b3798dc298757cd081193a59d44e9fa2c417539f4f6ccb372.sql --remote --jurisdiction eu --file /tmp/archive-inventory.sql
       - name: Verify the private inventory seed
         run: |
           python3 - <<'PY'
           import hashlib
           from pathlib import Path
-          assert hashlib.sha256(Path('/tmp/archive-inventory.sql').read_bytes()).hexdigest() == 'abc9717fda1f7903126b3074157a3b116e017c3965b0ee74cd07c70131ad8391'
+          assert hashlib.sha256(Path('/tmp/archive-inventory.sql').read_bytes()).hexdigest() == '4bffa182d8cb2d3b3798dc298757cd081193a59d44e9fa2c417539f4f6ccb372'
           PY
       - name: Apply inventory schema and verified data
         uses: cloudflare/wrangler-action@v4
@@ -44,13 +44,13 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: archive-api
           wranglerVersion: '4'
-          command: r2 object get archive-private/pilot/e6bcc406fdf8230812fc808dddcf7070/publications/8c2e9f59f60266ebf7ebd7e57eed8254f2d5dda3d53ea468c7f2de49249f2733.json --remote --jurisdiction eu --file /tmp/archive-publication.json
+          command: r2 object get archive-private/pilot/e6bcc406fdf8230812fc808dddcf7070/publications/899bbb571018d807d5932db92f2d7595add2d7c63279556cd91704fc9c400abe.json --remote --jurisdiction eu --file /tmp/archive-publication.json
       - name: Verify publication integrity before deployment
         run: |
           python3 - <<'PY'
           import hashlib
           from pathlib import Path
-          assert hashlib.sha256(Path('/tmp/archive-publication.json').read_bytes()).hexdigest() == '8c2e9f59f60266ebf7ebd7e57eed8254f2d5dda3d53ea468c7f2de49249f2733'
+          assert hashlib.sha256(Path('/tmp/archive-publication.json').read_bytes()).hexdigest() == '899bbb571018d807d5932db92f2d7595add2d7c63279556cd91704fc9c400abe'
           PY
       - name: Deploy read-only API
         id: deploy
