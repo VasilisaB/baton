@@ -29,6 +29,24 @@ def initial_catalogue(request, url):
             time.sleep(min(2 ** attempt,10))
 
 
+def deployed_catalogue(request, base, expected_revision):
+    # Deployment can briefly serve the previous Worker version. Use a distinct
+    # URL on each attempt so its 60-second catalogue cache cannot pin that version.
+    for attempt in range(7):
+        query = urllib.parse.urlencode({"publication": expected_revision, "check": attempt})
+        result = initial_catalogue(request, base + "/catalogue.json?" + query)
+        status, headers, body = result
+        if status != 200:
+            return result
+        value = json.loads(body)
+        if value.get("revision") == expected_revision:
+            return result
+        if attempt == 6:
+            raise AssertionError("Expected publication did not become active; received revision " + repr(value.get("revision")))
+        print("Waiting for the deployed publication revision (" + str(attempt + 1) + "/6)...", flush=True)
+        time.sleep(min(2 ** attempt, 10))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default=os.environ.get("ARCHIVE_API_URL"))
@@ -56,7 +74,7 @@ def main():
             if len(body)>limit: raise ValueError("Response exceeded its expected size.")
             return reply.status,reply.headers,body
 
-    status,headers,body = initial_catalogue(request,base+"/catalogue.json")
+    status,headers,body = deployed_catalogue(request,base,expected["revision"])
     if status != 200:
         print("Public catalogue error response: HTTP "+str(status)+", server="+str(headers.get("Server"))+", type="+str(headers.get("Content-Type"))+", cf-ray="+str(headers.get("CF-Ray")),flush=True)
         print("Public error text: "+body[:500].decode("utf-8","replace").replace("\n"," "),flush=True)
