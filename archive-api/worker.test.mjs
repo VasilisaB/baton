@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
 import {createHash} from 'node:crypto';
+import exclusions from './exclusions.json' with {type:'json'};
 const modulePath = existsSync(new URL('./worker.mjs',import.meta.url)) ? './worker.mjs' : './Archive_API.mjs';
-const {default:worker, rangeFor, validatePublication} = await import(modulePath);
+const {default:worker, rangeFor, validatePublication, applyExclusions} = await import(modulePath);
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const uuid = '11111111-2222-3333-4444-555555555555';
 let counter = 0;
-async function fixture({multiplePlans = false} = {}) {
+async function fixture({multiplePlans = false, withdrawn = false} = {}) {
   const planId = 'a'.repeat(32), contract = 'b'.repeat(20);
   const stores = {originals:new Map(),previews:new Map()};
   function add(store,bucket,key,data) {
@@ -15,8 +16,9 @@ async function fixture({multiplePlans = false} = {}) {
     const entry={bytes,digest,etag}; store.set(key,entry);
     return {bucket,key,bytes:bytes.length,sha256:digest,etag};
   }
-  const originalSha=sha('ABCDEFGHIJ');
+  const originalSha=withdrawn ? exclusions.originalSha256[0] : sha('ABCDEFGHIJ');
   const media={original:add(stores.originals,'archive-originals',`pilot/${planId}/files/${originalSha}`,'ABCDEFGHIJ')};
+  if(withdrawn) media.original.sha256=originalSha;
   for (const [kind,edge] of [['thumb',256],['preview',768],['large',2048]]) media[kind]=add(stores.previews,'archive-previews',`pilot/${planId}/previews/${contract}/${originalSha}/${edge}.webp`,'synthetic-'+kind);
   const data={schemaVersion:1,planId,renderContractId:contract,revision:`jpeg-test-${++counter}`,
     assets:[{id:uuid,filename:'photo-ä.jpg',width:100,height:200,capturedAt:null,media}]};
@@ -139,5 +141,33 @@ test('previous media URLs work only for explicitly retained unchanged assets',as
   for(const aliases of [undefined,['../private'],['same','same'],[f.data.revision],Array(21).fill('old')]) {
     const changed=structuredClone(f.data);changed.assets[0].previousRevisions=aliases;
     assert.throws(()=>validatePublication(changed,f.env));
+  }
+});
+test('exclusion policy removes every route for a withdrawn image while retaining other old URLs',async()=>{
+  const f=await fixture({multiplePlans:true});
+  const source=structuredClone(f.data);
+  source.assets[1].media.original.sha256='d'.repeat(64);
+  source.assets[1].media.original.key=`pilot/${source.assets[1].importPlanId}/files/${'d'.repeat(64)}`;
+  for(const [kind,edge] of [['thumb',256],['preview',768],['large',2048]])source.assets[1].media[kind].key=`pilot/${source.assets[1].importPlanId}/previews/${source.renderContractId}/${'d'.repeat(64)}/${edge}.webp`;
+  const data=validatePublication(source,f.env);
+  const policy={schemaVersion:1,revision:'e123456789abc',originalSha256:[source.assets[0].media.original.sha256],largePreviewSha256:[]};
+  const filtered=applyExclusions(data,policy);
+  assert.equal(filtered.assets.length,1);assert(!filtered.assetsById.has(uuid));
+  assert.equal(filtered.revision,source.revision+'-'+policy.revision);
+  assert(filtered.assetsById.get(source.assets[1].id).allowedRevisions.has(source.revision));
+  assert(filtered.assetsById.get(source.assets[1].id).allowedRevisions.has(filtered.revision));
+  assert.equal(data.assets.length,2);
+  const duplicate=applyExclusions(data,{...policy,originalSha256:[],largePreviewSha256:[source.assets[0].media.large.sha256]});
+  assert.equal(duplicate.assets.length,0);
+  assert.throws(()=>applyExclusions(data,{...policy,originalSha256:['bad']}));
+});
+test('withdrawn originals and previews return 404 under old and filtered revisions',async()=>{
+  const f=await fixture({withdrawn:true});
+  f.env.ORIGINALS_BUCKET.head=async()=>{throw Error('Withdrawn object read attempted');};
+  f.env.PREVIEWS_BUCKET.head=async()=>{throw Error('Withdrawn preview read attempted');};
+  const catalogue=await (await f.request('/catalogue.json')).json();assert.deepEqual(catalogue.assets,[]);
+  assert.equal(catalogue.revision,f.data.revision+'-'+exclusions.revision);
+  for(const revision of [f.data.revision,catalogue.revision,'jpeg-previous']) {
+    for(const kind of ['thumb','preview','large','original'])assert.equal((await f.request(`/r/${revision}/media/${uuid}/${kind}`,{method:'HEAD'})).status,404);
   }
 });

@@ -57,6 +57,13 @@ def main():
     if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.path or parsed.query or parsed.fragment:
         raise ValueError("An HTTPS Worker origin is required.")
     expected = json.loads(args.publication.read_text())
+    source_revision = expected['revision']
+    policy = json.loads(Path(__file__).with_name('exclusions.json').read_text())
+    blocked_originals, blocked_previews = set(policy['originalSha256']), set(policy['largePreviewSha256'])
+    withdrawn = [asset for asset in expected['assets'] if asset['media']['original']['sha256'] in blocked_originals or asset['media']['large']['sha256'] in blocked_previews]
+    expected['assets'] = [asset for asset in expected['assets'] if asset not in withdrawn]
+    if withdrawn:
+        expected['revision'] += '-' + policy['revision']
     expected_by_id = {asset["id"]:asset for asset in expected["assets"]}
 
     def request(url, method="GET", headers=None, limit=5_000_000):
@@ -87,6 +94,7 @@ def main():
     assets = catalogue["assets"]
     assert len(assets)==len(expected_by_id) and {asset["id"] for asset in assets}==set(expected_by_id)
     assert not any(key in body.decode() for key in ('"relativePath"','"b2"','"sha256"','"sourceMtimeNs"','"importPlanId"','"previousRevisions"','pilot/'))
+    assert not {asset['id'] for asset in withdrawn} & {asset['id'] for asset in assets}
     tasks = []
     for asset in assets:
         item = expected_by_id[asset["id"]]
@@ -109,6 +117,14 @@ def main():
         for count,job in enumerate(as_completed(jobs),1):
             job.result()
             if count%60==0:print(str(count)+"/"+str(len(tasks))+" public media HEAD checks passed.",flush=True)
+    denied_urls = [base+'/r/'+revision+'/media/'+asset['id']+'/'+kind for asset in withdrawn
+                  for revision in set([source_revision,expected['revision'],*asset.get('previousRevisions',[])])
+                  for kind in ('thumb','preview','large','original')]
+    def denied(url):
+        assert request(url,'HEAD')[0]==404, 'Withdrawn media remains accessible'
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        for result in executor.map(denied,denied_urls): pass
+    print(str(len(withdrawn))+' withdrawn photos blocked across '+str(len(denied_urls))+' current/previous media routes.',flush=True)
     first = assets[0]; record = expected_by_id[first["id"]]["media"]["original"]
     end = min(record["bytes"],64)-1
     status,h,part = request(first["originalUrl"],headers={"Range":"bytes=0-"+str(end)},limit=64)

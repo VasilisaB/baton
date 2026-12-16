@@ -1,4 +1,5 @@
 // Read-only API. Private bucket keys come only from a verified publication.
+import exclusions from './exclusions.json' with {type:'json'};
 const MAX_MANIFEST_BYTES = 5_000_000;
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const SHA = /^[a-f0-9]{64}$/;
@@ -77,12 +78,24 @@ export function validatePublication(data, env) {
     for (const [kind, edge] of [['thumb',256],['preview',768],['large',2048]]) {
       if (asset.media[kind].key !== `${previewPrefix}${asset.media.original.sha256}/${edge}.webp`) throw new Error('Unexpected preview key');
     }
-    assets.set(asset.id, asset);
+    assets.set(asset.id, {...asset, allowedRevisions:new Set([data.revision, ...previous])});
   }
   return {...data, assetsById: assets};
 }
+export function applyExclusions(data, policy = exclusions) {
+  if (policy.schemaVersion !== 1 || !/^e[a-f0-9]{12}$/.test(policy.revision) ||
+      !Array.isArray(policy.originalSha256) || !Array.isArray(policy.largePreviewSha256) ||
+      [...policy.originalSha256,...policy.largePreviewSha256].some(x => !SHA.test(x))) throw new Error('Invalid exclusion policy');
+  const originals = new Set(policy.originalSha256), previews = new Set(policy.largePreviewSha256);
+  const kept = data.assets.filter(asset => !originals.has(asset.media.original.sha256) && !previews.has(asset.media.large.sha256));
+  if (kept.length === data.assets.length) return data;
+  const revision = `${data.revision}-${policy.revision}`;
+  if (!REV.test(revision)) throw new Error('Invalid filtered revision');
+  const assets = kept.map(asset => ({...data.assetsById.get(asset.id), allowedRevisions:new Set([...data.assetsById.get(asset.id).allowedRevisions, revision])}));
+  return {...data, revision, assets, assetsById:new Map(assets.map(asset => [asset.id,asset]))};
+}
 async function publication(env) {
-  const cacheKey = `${env.PUBLICATION_KEY}:${env.PUBLICATION_SHA256}`;
+  const cacheKey = `${env.PUBLICATION_KEY}:${env.PUBLICATION_SHA256}:${exclusions.revision}`;
   if (cached?.key === cacheKey) return cached.promise;
   if (!SHA.test(env.PUBLICATION_SHA256 || '') || !/^pilot\/[a-f0-9]{32}\/publications\/[^/]+\.json$/.test(env.PUBLICATION_KEY || '')) throw new Error('Publication not configured');
   const promise = (async () => {
@@ -95,7 +108,7 @@ async function publication(env) {
     const row = await env.ARCHIVE_DB.prepare('SELECT asset_count, manifest_sha256 FROM archive_publications WHERE revision = ?').bind(data.revision).first();
     const count = await env.ARCHIVE_DB.prepare('SELECT COUNT(*) AS n FROM archive_publication_assets WHERE revision = ?').bind(data.revision).first();
     if (!row || row.manifest_sha256 !== digest || row.asset_count !== data.assets.length || count?.n !== data.assets.length) throw new Error('Inventory not activated');
-    return data;
+    return applyExclusions(data);
   })();
   cached = {key: cacheKey, promise};
   try { return await promise; } catch (error) { if (cached?.promise === promise) cached = null; throw error; }
@@ -161,15 +174,16 @@ export default {
       if (url.pathname === '/catalogue.json' || url.pathname === '/healthz') {
         const headers = headersFor(request,env);
         headers.set('Content-Type','application/json; charset=utf-8');
-        headers.set('Cache-Control', url.pathname === '/healthz' ? 'no-store' : 'public, max-age=60');
-        headers.set('ETag',`"${env.PUBLICATION_SHA256}"`);
-        if (matches(request.headers.get('If-None-Match'),`"${env.PUBLICATION_SHA256}"`,true)) return new Response(null,{status:304,headers});
+        headers.set('Cache-Control','no-store');
+        const catalogueEtag = `"${env.PUBLICATION_SHA256}-${exclusions.revision}"`;
+        headers.set('ETag',catalogueEtag);
+        if (matches(request.headers.get('If-None-Match'),catalogueEtag,true)) return new Response(null,{status:304,headers});
         const payload = url.pathname === '/healthz' ? {status:'ok',revision:data.revision,assetCount:data.assets.length} : catalogue(data,url.origin);
         const bytes = new TextEncoder().encode(JSON.stringify(payload)); headers.set('Content-Length',String(bytes.length));
         return new Response(request.method === 'HEAD' ? null : bytes,{status:200,headers});
       }
       const asset = data.assetsById.get(match[2]);
-      if (!asset || (match[1] !== data.revision && !(data.schemaVersion === 2 && asset.previousRevisions.includes(match[1])))) return response(request,env,'Not found',404);
+      if (!asset || !asset.allowedRevisions.has(match[1])) return response(request,env,'Not found',404);
       return await media(request,env,asset,match[3]);
     } catch { return response(request,env,'Archive temporarily unavailable',503); }
   }
