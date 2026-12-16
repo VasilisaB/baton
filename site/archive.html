@@ -55,11 +55,12 @@
           <fieldset class="archive-formats" id="format-filter"><legend class="visually-hidden">file formats, select any</legend></fieldset>
         </div>
         <div class="archive-toolbar grid">
-          <label class="archive-search"><span class="visually-hidden">search filenames or tags</span><input id="archive-search" name="q" type="search" placeholder="search" autocomplete="off" spellcheck="false"></label>
-          <p class="archive-placeholder">placeholder</p>
+          <div class="archive-search"><label class="visually-hidden" for="archive-search">search images by description or filename</label><input id="archive-search" name="q" type="search" placeholder="search" autocomplete="off" spellcheck="false" maxlength="200" aria-describedby="search-status"><button class="text-action" id="search-submit" type="submit" aria-label="search by description">↵</button></div>
+          <p class="archive-placeholder" id="search-status" role="status" title="Descriptions are sent to Google through OpenRouter.">press return · descriptions use Gemini</p>
           <p class="visually-hidden" id="image-count" aria-live="polite" aria-atomic="true">loading…</p>
           <button class="text-action" id="filter-toggle" type="button" aria-expanded="false" aria-controls="archive-date format-filter">filter</button>
           <fieldset class="archive-sort" id="archive-sort"><legend class="visually-hidden">sort images</legend>
+            <label id="relevance-option" hidden><input type="radio" name="sort" value="relevance"><span>relevance</span></label>
             <label><input type="radio" name="sort" value="newest" checked><span>newest first</span></label>
             <label><input type="radio" name="sort" value="oldest"><span>oldest first</span></label>
             <label><input type="radio" name="sort" value="filename"><span>name a-z</span></label>

@@ -34,6 +34,7 @@ export function normalizeCatalogue(payload, catalogueUrl) {
   const ids = new Set();
   return {
     isSample: !Array.isArray(payload) && payload.isSample === true,
+    revision: typeof payload?.revision === 'string' ? payload.revision : '',
     assets: assets.map(asset => {
       if (!asset || typeof asset.id !== 'string' || !asset.id || ids.has(asset.id) || typeof asset.filename !== 'string' || !asset.filename) throw new Error('Each image needs a unique id and filename');
       ids.add(asset.id);
@@ -55,7 +56,7 @@ export function normalizeCatalogue(payload, catalogueUrl) {
 /** Replace this adapter to map a future API to ArchiveAsset[]. No provider logic belongs in the UI. */
 export async function loadCatalogue({ config = archiveConfig, fetcher = fetch } = {}) {
   const url = config.catalogueUrl ? new URL(config.catalogueUrl, new URL('../archive.html', import.meta.url)).href : new URL('./sample-catalogue.json', import.meta.url).href;
-  const response = await fetcher(url, { credentials: 'omit', headers: { Accept: 'application/json' } });
+  const response = await fetcher(url, { credentials: 'omit', cache:'no-store', headers: { Accept: 'application/json' } });
   if (!response.ok) throw new Error('Catalogue request failed');
   return normalizeCatalogue(await response.json(), response.url || url);
 }
@@ -79,10 +80,11 @@ export function readView(search) {
   const sort = params.get('sort');
   return {
     q: params.get('q') || '',
+    semantic: params.get('semantic') === '1'&&Boolean(params.get('q')?.trim()),
     date: ['all', 'dated', 'unknown', 'range'].includes(date) ? date : 'all',
     from: validDay(params.get('from')) ? params.get('from') : '', to: validDay(params.get('to')) ? params.get('to') : '',
     formats: [...new Set(params.getAll('format').flatMap(value => value.split(',')).map(value => value.toLowerCase()).filter(value => /^[a-z0-9]+$/.test(value) && value !== 'all').map(value => formatFamily({ filename: 'image.' + value })))],
-    sort: ['newest', 'oldest', 'filename'].includes(sort) ? sort : 'newest',
+    sort: ['newest', 'oldest', 'filename'].includes(sort) ? sort : sort==='relevance'&&params.get('semantic')==='1'&&params.get('q')?.trim()?'relevance':'newest',
     filtersOpen: params.get('filters') === '1', image: params.get('image') || '',
     calendarOpen: params.get('calendar') === '1',
     month: /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(params.get('month') || '') ? params.get('month') : '',
@@ -92,6 +94,7 @@ export function readView(search) {
 export function viewSearch(view) {
   const params = new URLSearchParams();
   if (view.q) params.set('q', view.q);
+  if(view.semantic&&view.q) params.set('semantic','1');
   if (view.date !== 'all') params.set('date', view.date);
   if (view.date === 'range') {
     if (view.from) params.set('from', view.from);

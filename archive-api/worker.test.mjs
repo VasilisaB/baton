@@ -109,6 +109,16 @@ test('writes and arbitrary/private keys have no public route',async()=>{
   for(const path of ['/archive-private/secret','/media/../../private','/r/old/media/'+uuid+'/original','/r/'+f.data.revision+'/media/00000000-0000-0000-0000-000000000000/original'])assert.equal((await f.request(path)).status,404);
   const opts=await f.request('/catalogue.json',{method:'OPTIONS',headers:{Origin:'https://vasilisab.github.io'}});assert.equal(opts.status,204);assert(!opts.headers.get('Access-Control-Allow-Methods').includes('POST'));
 });
+test('description search is a bounded JSON POST route with separate CORS methods',async()=>{
+  const f=await fixture();
+  assert.equal((await f.request('/search')).status,405);
+  assert.equal((await f.request('/search',{method:'POST',body:'text'})).status,415);
+  assert.equal((await f.request('/search',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://elsewhere.example'},body:'{}'})).status,403);
+  assert.equal((await f.request('/search',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://vasilisab.github.io'},body:'{}'})).status,400);
+  const response=await f.request('/search',{method:'OPTIONS',headers:{Origin:'https://vasilisab.github.io'}});
+  assert.equal(response.status,204);assert.equal(response.headers.get('Access-Control-Allow-Methods'),'POST, OPTIONS');
+  assert.equal(response.headers.get('Access-Control-Allow-Headers'),'Content-Type');
+});
 test('bad manifest references and duplicate IDs are rejected',async()=>{
   const f=await fixture();const changed=structuredClone(f.data);changed.assets[0].media.original.bucket='archive-private';assert.throws(()=>validatePublication(changed,f.env));
   const duplicate=structuredClone(f.data);duplicate.assets.push(duplicate.assets[0]);assert.throws(()=>validatePublication(duplicate,f.env));

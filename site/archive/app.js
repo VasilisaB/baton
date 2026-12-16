@@ -1,5 +1,6 @@
 import { loadCatalogue, fileFormat, formatFamily, readView, viewSearch, selectAssets } from './catalogue.js';
 import { monthDays, shiftDay, shiftMonth, chooseDay } from './calendar.js';
+import {searchDescriptions,selectSearchAssets} from './search.js';
 
 const $ = id => document.getElementById(id);
 const gallery = $('gallery-view');
@@ -13,6 +14,8 @@ let returnFocus = history.state?.archiveFocus || '';
 let ready = false;
 let restoringScroll = false;
 let routeVersion = 0;
+let searchState = {q:'',ranks:null,pending:false,error:''};
+let searchController=null,searchVersion=0;
 history.scrollRestoration = 'manual';
 
 function node(tag, className, text) {
@@ -88,7 +91,11 @@ function syncControls() {
   $('date-value').textContent = dateValue();
   $('date-toggle').setAttribute('aria-expanded', String(view.calendarOpen));
   $('date-popover').hidden = !view.calendarOpen;
-  $('sort-toggle').textContent = { newest: 'newest first', oldest: 'oldest first', filename: 'name a-z' }[view.sort];
+  $('relevance-option').hidden=!view.semantic;
+  $('sort-toggle').textContent = { newest: 'newest first', oldest: 'oldest first', filename: 'name a-z',relevance:'relevance' }[view.sort];
+  $('search-submit').disabled=searchState.pending;
+  $('search-status').textContent=searchState.pending?'searching…':searchState.error||
+    (view.semantic&&searchState.q===view.q&&searchState.ranks?'closest images':'press return · descriptions use Gemini');
   renderCalendar();
 }
 
@@ -108,7 +115,8 @@ function populateFormats() {
 }
 
 function renderGallery() {
-  results = selectAssets(catalogue.assets, view);
+  const semantic=view.semantic&&searchState.q===view.q&&searchState.ranks;
+  results = semantic?selectSearchAssets(catalogue.assets,view,searchState.ranks):selectAssets(catalogue.assets,view);
   const total = catalogue.assets.length;
   const count = results.length === total ? `${total} ${total === 1 ? 'image' : 'images'}` : `${results.length} of ${total} images`;
   $('image-count').textContent = count;
@@ -120,7 +128,7 @@ function renderGallery() {
   $('gallery-state').hidden = results.length > 0;
   $('reset-filters').hidden = results.length > 0 || !total;
   $('retry-catalogue').hidden = true;
-  $('archive-results').setAttribute('aria-busy', 'false');
+  $('archive-results').setAttribute('aria-busy', String(searchState.pending));
   const cards = document.createDocumentFragment();
   for (const asset of results) {
     const item = node('li');
@@ -279,6 +287,7 @@ async function start() {
     ready = true;
     renderGallery();
     renderRoute({ restore: !view.image });
+    if(view.semantic&&view.q)runDescriptionSearch({restore:true});
   } catch (error) {
     console.warn('Archive catalogue could not be loaded.');
     $('gallery-message').textContent = 'the images could not be loaded. please try again.';
@@ -290,8 +299,34 @@ async function start() {
   }
 }
 
-controls.addEventListener('submit', event => { event.preventDefault(); updateView({ q: $('archive-search').value }); });
-$('archive-search').addEventListener('input', () => updateView({ q: $('archive-search').value }));
+function cancelDescriptionSearch(){
+  ++searchVersion;searchController?.abort();searchController=null;
+  searchState={q:'',ranks:null,pending:false,error:''};
+}
+async function runDescriptionSearch({restore=false}={}){
+  const q=$('archive-search').value.trim();
+  if(!q){cancelDescriptionSearch();updateView({q:'',semantic:false,sort:view.sort==='relevance'?'newest':view.sort});return;}
+  if(searchState.q===q&&searchState.ranks){updateView({q,semantic:true,sort:'relevance'});return;}
+  cancelDescriptionSearch();const version=searchVersion;
+  searchController=new AbortController();searchState={q,ranks:null,pending:true,error:''};
+  // Keep the existing grid in place until the requested ranking is available.
+  updateView({q,semantic:true,sort:restore?view.sort:'relevance'},{redraw:false});
+  $('archive-results').setAttribute('aria-busy','true');
+  try{
+    const ranks=await searchDescriptions(q,{revision:catalogue.revision,signal:searchController.signal});
+    if(version!==searchVersion)return;
+    searchState={q,ranks,pending:false,error:''};renderGallery();
+    if(view.image)renderDetail();
+  }catch(error){
+    if(version!==searchVersion||error.name==='AbortError')return;
+    searchState={q,ranks:null,pending:false,error:error.message};
+    updateView({semantic:false,sort:view.sort==='relevance'?'newest':view.sort});
+  }
+}
+controls.addEventListener('submit', event => {event.preventDefault();runDescriptionSearch();});
+$('archive-search').addEventListener('input', () => {
+  cancelDescriptionSearch();updateView({q:$('archive-search').value,semantic:false,sort:view.sort==='relevance'?'newest':view.sort});
+});
 controls.addEventListener('change', event => {
   if (event.target.name === 'sort') {
     controls.classList.remove('sort-open');
@@ -341,7 +376,8 @@ $('sort-toggle').addEventListener('click', () => {
   if (open) $('archive-sort').querySelector(':checked')?.focus();
 });
 $('reset-filters').addEventListener('click', () => {
-  updateView({ ...readView(''), sort: view.sort, filtersOpen: view.filtersOpen }); $('archive-search').focus();
+  cancelDescriptionSearch();
+  updateView({ ...readView(''), sort: view.sort==='relevance'?'newest':view.sort, filtersOpen: view.filtersOpen }); $('archive-search').focus();
 });
 document.addEventListener('pointerdown', event => {
   if (!event.target.closest('#archive-date')) closeCalendar();
@@ -376,6 +412,7 @@ addEventListener('popstate', () => {
   if (!ready) return;
   renderGallery();
   renderRoute({ restore: !view.image, focus: Boolean(view.image) });
+  if(view.semantic&&view.q&&searchState.q!==view.q)runDescriptionSearch({restore:true});
 });
 let scrollFrame = false;
 addEventListener('scroll', () => {
@@ -386,7 +423,20 @@ addEventListener('scroll', () => {
     scrollFrame = false;
   });
 }, { passive: true });
-addEventListener('pageshow', event => { if (event.persisted && !view.image) restoreGallery(); });
+let lastCatalogueCheck=Date.now();
+async function refreshPublicMembership(){
+  if(!ready)return;
+  lastCatalogueCheck=Date.now();
+  try{
+    const fresh=await loadCatalogue();
+    if(fresh.revision===catalogue.revision)return;
+    catalogue=fresh;cancelDescriptionSearch();populateFormats();renderGallery();
+    if(view.image)renderDetail();
+    if(view.semantic&&view.q)runDescriptionSearch({restore:true});
+  }catch{ /* A background check must not replace a working gallery with an error. */ }
+}
+addEventListener('pageshow', event => {if(event.persisted){refreshPublicMembership();if(!view.image)restoreGallery();}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-lastCatalogueCheck>30000)refreshPublicMembership();});
 addEventListener('pagehide', () => { ++routeVersion; restoringScroll = false; });
 syncControls();
 start();

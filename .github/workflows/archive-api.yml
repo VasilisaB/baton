@@ -13,7 +13,16 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Test read-only API
-        run: node --test archive-api/worker.test.mjs
+        run: node --test archive-api/*.test.mjs
+      - name: Check that the bounded public-search key is configured
+        env:
+          OPENROUTER_SEARCH_KEY: ${{ secrets.ARCHIVE_OPENROUTER_SEARCH_KEY }}
+        run: |
+          python3 - <<'PY'
+          import os
+          if not os.environ.get('OPENROUTER_SEARCH_KEY','').startswith('sk-or-v1-'):
+              raise SystemExit('Add ARCHIVE_OPENROUTER_SEARCH_KEY to repository secrets before deploying semantic search.')
+          PY
       - name: Download private inventory seed
         uses: cloudflare/wrangler-action@v4
         with:
@@ -52,7 +61,27 @@ jobs:
           from pathlib import Path
           assert hashlib.sha256(Path('/tmp/archive-publication.json').read_bytes()).hexdigest() == '899bbb571018d807d5932db92f2d7595add2d7c63279556cd91704fc9c400abe'
           PY
-      - name: Deploy read-only API
+      - name: Apply bounded search cache and spending schema
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: archive-api
+          wranglerVersion: '4'
+          command: d1 execute archive-catalogue --remote --file search-schema.sql
+      - name: Download the verified private vector snapshot
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: archive-api
+          wranglerVersion: '4'
+          command: |
+            r2 object get archive-private/pilot/e6bcc406fdf8230812fc808dddcf7070/embeddings/b5d183c3599f4e360d85/manifest-f701786e065f02763cb9458da5fd24b8703df126152c495e1f07c174f61707a9.json --remote --jurisdiction eu --file /tmp/archive-vectors.json
+            r2 object get archive-private/pilot/e6bcc406fdf8230812fc808dddcf7070/embeddings/b5d183c3599f4e360d85/search-768-0c338d0c724c7c3ee12f58290a7df50d8a698af0ad8cbd0f7703100eca8fbfe7.f32 --remote --jurisdiction eu --file /tmp/archive-search.f32
+      - name: Verify vector hashes and the current public search membership
+        run: node archive-api/check_search.mjs --publication /tmp/archive-publication.json --manifest /tmp/archive-vectors.json --matrix /tmp/archive-search.f32
+      - name: Deploy catalogue, media and bounded semantic search
         id: deploy
         uses: cloudflare/wrangler-action@v4
         with:
@@ -61,10 +90,18 @@ jobs:
           workingDirectory: archive-api
           wranglerVersion: '4'
           command: deploy
+          secrets: |
+            OPENROUTER_SEARCH_KEY
+        env:
+          OPENROUTER_SEARCH_KEY: ${{ secrets.ARCHIVE_OPENROUTER_SEARCH_KEY }}
       - name: Verify the deployed catalogue and media
         env:
           ARCHIVE_API_URL: ${{ steps.deploy.outputs.deployment-url }}
         run: python3 archive-api/check_api.py --publication /tmp/archive-publication.json
+      - name: Verify semantic results and repeat-query caching
+        env:
+          ARCHIVE_API_URL: ${{ steps.deploy.outputs.deployment-url }}
+        run: node archive-api/check_search.mjs --publication /tmp/archive-publication.json --manifest /tmp/archive-vectors.json --matrix /tmp/archive-search.f32 --url "$ARCHIVE_API_URL"
       - name: Remove temporary private seed
         if: always()
-        run: rm -f /tmp/archive-inventory.sql /tmp/archive-publication.json
+        run: rm -f /tmp/archive-inventory.sql /tmp/archive-publication.json /tmp/archive-vectors.json /tmp/archive-search.f32

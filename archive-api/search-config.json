@@ -1,0 +1,10 @@
+{
+ "contractId":"b5d183c3599f4e360d85",
+ "model":"google/gemini-embedding-2",
+ "queryPrefix":"task: search result | query: ",
+ "dimensions":768,
+ "manifestKey":"pilot/e6bcc406fdf8230812fc808dddcf7070/embeddings/b5d183c3599f4e360d85/manifest-f701786e065f02763cb9458da5fd24b8703df126152c495e1f07c174f61707a9.json",
+ "manifestSha256":"f701786e065f02763cb9458da5fd24b8703df126152c495e1f07c174f61707a9",
+ "matrixKey":"pilot/e6bcc406fdf8230812fc808dddcf7070/embeddings/b5d183c3599f4e360d85/search-768-0c338d0c724c7c3ee12f58290a7df50d8a698af0ad8cbd0f7703100eca8fbfe7.f32",
+ "matrixSha256":"0c338d0c724c7c3ee12f58290a7df50d8a698af0ad8cbd0f7703100eca8fbfe7"
+}

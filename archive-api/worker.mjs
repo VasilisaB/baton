@@ -1,5 +1,6 @@
 // Read-only API. Private bucket keys come only from a verified publication.
 import exclusions from './exclusions.json' with {type:'json'};
+import {semanticSearch,SearchError} from './search.mjs';
 const MAX_MANIFEST_BYTES = 5_000_000;
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const SHA = /^[a-f0-9]{64}$/;
@@ -167,10 +168,22 @@ export default {
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') {
       const headers = headersFor(request, env);
-      headers.set('Access-Control-Allow-Methods','GET, HEAD, OPTIONS');
-      headers.set('Access-Control-Allow-Headers','Range, If-None-Match, If-Match, If-Range');
+      headers.set('Access-Control-Allow-Methods',url.pathname==='/search'?'POST, OPTIONS':'GET, HEAD, OPTIONS');
+      headers.set('Access-Control-Allow-Headers',url.pathname==='/search'?'Content-Type':'Range, If-None-Match, If-Match, If-Range');
       headers.set('Access-Control-Max-Age','3600');
       return new Response(null,{status:204,headers});
+    }
+    if(url.pathname==='/search') {
+      if(request.method!=='POST')return response(request,env,'Method not allowed',405,{Allow:'POST, OPTIONS'});
+      try {
+        const data=await publication(env),result=await semanticSearch(request,env,data);
+        const headers=headersFor(request,env);headers.set('Content-Type','application/json; charset=utf-8');headers.set('Cache-Control','no-store');
+        return new Response(JSON.stringify(result),{headers});
+      }catch(error){
+        const known=error instanceof SearchError;
+        return response(request,env,known?error.message:'Description search is unavailable. Filename search still works.',known?error.status:503,
+          known&&error.retry?{'Retry-After':String(error.retry)}:{});
+      }
     }
     if (!['GET','HEAD'].includes(request.method)) return response(request,env,'Method not allowed',405,{Allow:'GET, HEAD, OPTIONS'});
     const match = /^\/r\/([a-z0-9-]{1,60})\/media\/([a-f0-9-]{36})\/(thumb|preview|large|original)$/.exec(url.pathname);
