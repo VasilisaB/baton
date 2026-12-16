@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { monthDays, shiftDay, shiftMonth, chooseDay } from '../site/archive/calendar.js';
 import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
 import { normalizeCatalogue, loadCatalogue, readView, viewSearch, selectAssets, fileFormat } from '../site/archive/catalogue.js';
@@ -15,7 +16,7 @@ const ids = assets => assets.map(asset => asset.id);
 
 test('filename/tag search combines with actual format and inclusive dates', () => {
   assert.deepEqual(ids(selectAssets(fixture, query({ q: 'CAMERA-2' }))), ['older']);
-  assert.deepEqual(ids(selectAssets(fixture, query({ q: 'garden', format: 'jpg', date: 'range', from: '2020-06-10', to: '2020-06-10' }))), ['older']);
+  assert.deepEqual(ids(selectAssets(fixture, query({ q: 'garden', formats: ['jpg'], date: 'range', from: '2020-06-10', to: '2020-06-10' }))), ['older']);
   assert.deepEqual(ids(selectAssets(fixture, query({ date: 'unknown' }))), ['unknown']);
   assert.deepEqual(ids(selectAssets(fixture, query({ date: 'dated' }))), ['newer', 'older']);
   assert.equal(selectAssets(fixture, query({ date: 'range', from: '2025-01-01', to: '2020-01-01' })).length, 0);
@@ -29,7 +30,7 @@ test('unknown dates stay last in both date orders; filename sort is natural', ()
 });
 
 test('deep-link query round trip preserves filters, sorting and the chosen image', () => {
-  const view = query({ q: 'a & b', date: 'range', from: '2020-01-01', to: '2025-01-01', format: 'heic', sort: 'oldest', filtersOpen: true, image: 'a/b ?' });
+  const view = query({ q: 'a & b', date: 'range', from: '2020-01-01', to: '2025-01-01', formats: ['jpg', 'heic'], sort: 'oldest', filtersOpen: true, image: 'a/b ?' });
   assert.deepEqual(readView(viewSearch(view)), view);
   assert.equal(readView('?sort=nonsense&date=bad&from=no').sort, 'newest');
   assert.equal(readView('?date=range&from=2026-02-30').from, '');
@@ -67,4 +68,40 @@ test('six sample slots use the three real portfolio assets and no invented captu
     assert.equal(asset.originalUrl, null);
     assert.equal(asset.capturedAt, null);
   }
+});
+
+
+test('multiple original formats combine with OR and date/query combine with AND', () => {
+  const mixed = normalizeCatalogue({ assets: [
+    image('jpg', 'garden.jpg', '2024-12-15'),
+    image('jpeg', 'garden.JPEG', '2024-12-15'),
+    image('png', 'garden.png', '2024-12-15'),
+    image('outside', 'garden.png', '2024-12-16'),
+    image('different', 'street.png', '2024-12-15'),
+  ] }, base).assets;
+  assert.deepEqual(ids(selectAssets(mixed, query({ formats: ['jpg'] }))), ['jpg', 'jpeg']);
+  assert.deepEqual(ids(selectAssets(mixed, query({ q: 'garden', formats: ['jpg', 'png'], date: 'range', from: '2024-12-15', to: '2024-12-15' }))), ['jpg', 'jpeg', 'png']);
+  assert.equal(selectAssets(mixed, query({ formats: ['none'] })).length, 0);
+  assert.deepEqual(readView('?format=JPEG').formats, ['jpg']);
+  assert.deepEqual(readView('?format=jpg&format=png&format=jpg').formats, ['jpg', 'png']);
+  assert.deepEqual(readView('?format=jpg,png').formats, ['jpg', 'png']);
+  assert.deepEqual(readView('?format=all').formats, []);
+});
+
+test('calendar ranges handle leap days, reverse selection and preserved view state', () => {
+  assert.equal(monthDays('2024-02').days.length, 29);
+  assert.equal(monthDays('2026-02').days.length, 28);
+  assert.equal(monthDays('2026-06').offset, 0);
+  assert.equal(shiftDay('2024-02-28', 1), '2024-02-29');
+  assert.equal(shiftDay('2024-02-29', 1), '2024-03-01');
+  assert.equal(shiftMonth('2026-01', -1), '2025-12');
+  let view = query({ formats: ['jpg', 'png'], sort: 'oldest', filtersOpen: true, calendarOpen: true, month: '2024-02' });
+  view = chooseDay(view, '2024-02-29');
+  assert.equal(view.from, '2024-02-29');
+  assert.equal(view.to, '');
+  view = chooseDay(view, '2024-02-20');
+  assert.equal(view.from, '2024-02-20');
+  assert.equal(view.to, '2024-02-29');
+  assert.deepEqual(readView(viewSearch(view)), view);
+  assert.equal(chooseDay(view, '2026-01-01').to, '');
 });

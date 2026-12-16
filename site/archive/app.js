@@ -1,4 +1,5 @@
-import { loadCatalogue, fileFormat, readView, viewSearch, selectAssets } from './catalogue.js';
+import { loadCatalogue, fileFormat, formatFamily, readView, viewSearch, selectAssets } from './catalogue.js';
+import { monthDays, shiftDay, shiftMonth, chooseDay } from './calendar.js';
 
 const $ = id => document.getElementById(id);
 const gallery = $('gallery-view');
@@ -41,17 +42,67 @@ function preview(asset, large = false) {
   return wrapper;
 }
 
+const months = Array.from({ length: 12 }, (_, i) => new Intl.DateTimeFormat('en', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2020, i, 1))).toLowerCase());
+const dayLabel = day => new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(day + 'T12:00:00Z')).toLowerCase();
+const dateValue = () => view.date === 'unknown' ? 'unknown date' : view.date === 'dated' ? 'dated' : view.date === 'range' && view.from ? dayLabel(view.from) + (view.to && view.to !== view.from ? ' to ' + dayLabel(view.to) : '') : 'all dates';
+
+function renderCalendar() {
+  if (!view.calendarOpen) return;
+  if (!view.month) view.month = view.from?.slice(0, 7) || new Date().toISOString().slice(0, 7);
+  const [year, month] = view.month.split('-').map(Number);
+  if (!$('calendar-month').options.length) $('calendar-month').replaceChildren(...months.map((label, i) => new Option(label, String(i + 1))));
+  $('calendar-month').value = String(month);
+  const years = [...new Set([year, new Date().getFullYear(), ...catalogue.assets.filter(a => a.capturedAt).map(a => Number(a.capturedAt.slice(0, 4)))])].sort((a, b) => b - a);
+  if ([...$('calendar-year').options].map(option => option.value).join(',') !== years.join(',')) $('calendar-year').replaceChildren(...years.map(value => new Option(String(value), String(value))));
+  $('calendar-year').value = String(year);
+  $('calendar-label').textContent = months[month - 1] + ' ' + year + ': choose a date or range';
+  const { offset, days } = monthDays(view.month);
+  const fragment = document.createDocumentFragment();
+  for (let i = 0; i < offset; i++) fragment.append(node('span'));
+  const focused = days.includes(view.to || view.from) ? (view.to || view.from) : days[0];
+  for (const day of days) {
+    const button = node('button', 'calendar-day', String(Number(day.slice(-2))));
+    button.type = 'button'; button.dataset.day = day;
+    button.setAttribute('aria-label', dayLabel(day));
+    button.setAttribute('aria-pressed', String(view.date === 'range' && (day === view.from || day === view.to)));
+    button.tabIndex = day === focused ? 0 : -1;
+    if (view.date === 'range' && view.from && view.to && day > view.from && day < view.to) button.classList.add('in-range');
+    fragment.append(button);
+  }
+  $('calendar-days').replaceChildren(fragment);
+  $('calendar-hint').textContent = view.date === 'range' && view.from && !view.to ? 'choose an end date, or the same day' : 'choose a date, then an end date';
+  document.querySelectorAll('[data-date-mode]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.dateMode === view.date)));
+}
+
 function syncControls() {
   $('archive-search').value = view.q;
-  $('archive-sort').value = view.sort;
-  $('date-filter').value = view.date;
-  $('date-from').value = view.from;
-  $('date-to').value = view.to;
-  $('format-filter').value = view.format;
-  $('archive-filters').hidden = !view.filtersOpen;
-  $('filter-toggle').textContent = view.filtersOpen ? 'close filters' : 'filter';
-  $('filter-toggle').setAttribute('aria-expanded', String(view.filtersOpen));
-  $('date-range').hidden = view.date !== 'range';
+  controls.querySelectorAll('[name="sort"]').forEach(input => { input.checked = input.value === view.sort; });
+  controls.querySelectorAll('[name="format"]').forEach(input => {
+    input.checked = !input.disabled && (!view.formats.length || view.formats.includes(input.value));
+  });
+  controls.classList.toggle('filters-open', view.filtersOpen || view.calendarOpen);
+  $('filter-toggle').textContent = view.filtersOpen || view.calendarOpen ? 'close filters' : 'filter';
+  $('filter-toggle').setAttribute('aria-expanded', String(view.filtersOpen || view.calendarOpen));
+  $('date-value').textContent = dateValue();
+  $('date-toggle').setAttribute('aria-expanded', String(view.calendarOpen));
+  $('date-popover').hidden = !view.calendarOpen;
+  $('sort-toggle').textContent = { newest: 'newest first', oldest: 'oldest first', filename: 'name a-z' }[view.sort];
+  renderCalendar();
+}
+
+function populateFormats() {
+  const available = new Set(catalogue.assets.map(formatFamily));
+  const labels = { jpg: 'jpgs', png: 'png', raw: 'raw', heic: 'heic' };
+  const values = [...new Set(['jpg', 'png', 'raw', 'heic', ...available, ...view.formats.filter(value => value !== 'none')])];
+  const legend = node('legend', 'visually-hidden', 'file formats, select any');
+  $('format-filter').replaceChildren(legend, ...values.map(value => {
+    const label = node('label'); const input = document.createElement('input');
+    input.type = 'checkbox'; input.name = 'format'; input.value = value;
+    input.disabled = !available.has(value);
+    input.setAttribute('aria-label', (labels[value] || value) + (!available.has(value) ? ', not imported yet' : ''));
+    label.append(input, node('span', '', labels[value] || value));
+    return label;
+  }));
 }
 
 function renderGallery() {
@@ -60,7 +111,7 @@ function renderGallery() {
   const count = results.length === total ? `${total} ${total === 1 ? 'image' : 'images'}` : `${results.length} of ${total} images`;
   $('image-count').textContent = count;
   $('end-count').textContent = count;
-  $('result-scope').textContent = view.q || view.date !== 'all' || view.format !== 'all' ? 'filtered images' : 'all images';
+  $('mobile-count').textContent = count;
   $('catalogue-note').hidden = !catalogue.isSample;
   const invalidRange = view.date === 'range' && view.from && view.to && view.from > view.to;
   $('gallery-message').textContent = invalidRange ? 'the start date must be on or before the end date.' : 'no images found.';
@@ -157,16 +208,24 @@ function renderRoute({ restore = false, focus = false } = {}) {
   }
 }
 
-function updateView() {
-  if (!ready) return;
-  view = {
-    ...view, q: $('archive-search').value,
-    sort: $('archive-sort').value, date: $('date-filter').value,
-    from: $('date-from').value, to: $('date-to').value,
-    format: $('format-filter').value,
-  };
+function updateView(patch = {}, { redraw = true } = {}) {
+  view = { ...view, ...patch };
   history.replaceState(entryState(), '', urlFor(view));
-  renderGallery();
+  if (ready && redraw) renderGallery(); else syncControls();
+}
+
+function closeCalendar(focus = false) {
+  if (!view.calendarOpen) return;
+  updateView({ calendarOpen: false }, { redraw: false });
+  if (focus) $('date-toggle').focus();
+}
+
+function focusDay(day) {
+  if (day.slice(0, 7) !== view.month) updateView({ month: day.slice(0, 7) }, { redraw: false });
+  $('calendar-days').querySelectorAll('[data-day]').forEach(button => {
+    button.tabIndex = button.dataset.day === day ? 0 : -1;
+    if (button.tabIndex === 0) button.focus();
+  });
 }
 
 function openImage(id) {
@@ -202,42 +261,84 @@ async function start() {
   $('archive-results').setAttribute('aria-busy', 'true');
   $('gallery-state').hidden = false;
   $('gallery-message').textContent = 'loading images…';
-  $('image-count').textContent = 'loading…';
+  $('image-count').textContent = $('mobile-count').textContent = 'loading…';
   $('retry-catalogue').hidden = $('reset-filters').hidden = true;
   try {
     catalogue = await loadCatalogue();
-    const formats = [...new Set(catalogue.assets.map(fileFormat))].sort();
-    $('format-filter').replaceChildren(new Option('all formats', 'all'), ...formats.map(format => new Option(format, format)));
-    if (view.format !== 'all' && !formats.includes(view.format)) {
-      // Retain a shared URL's filter even if its format disappeared from data.
-      $('format-filter').append(new Option(view.format, view.format));
-    }
+    populateFormats();
     ready = true;
     renderGallery();
     renderRoute({ restore: !view.image });
   } catch (error) {
     console.warn('Archive catalogue could not be loaded.');
     $('gallery-message').textContent = 'the images could not be loaded. please try again.';
-    $('image-count').textContent = 'unavailable';
+    $('image-count').textContent = $('mobile-count').textContent = 'unavailable';
     $('archive-results').setAttribute('aria-busy', 'false');
     $('retry-catalogue').hidden = false;
   }
 }
 
-controls.addEventListener('submit', event => { event.preventDefault(); updateView(); });
-$('archive-search').addEventListener('input', updateView);
-controls.addEventListener('change', updateView);
-$('filter-toggle').addEventListener('click', () => {
-  view.filtersOpen = !view.filtersOpen;
-  if (ready) renderGallery();
-  else syncControls();
-  history.replaceState(entryState(), '', urlFor(view));
+controls.addEventListener('submit', event => { event.preventDefault(); updateView({ q: $('archive-search').value }); });
+$('archive-search').addEventListener('input', () => updateView({ q: $('archive-search').value }));
+controls.addEventListener('change', event => {
+  if (event.target.name === 'sort') {
+    controls.classList.remove('sort-open');
+    $('sort-toggle').setAttribute('aria-expanded', 'false');
+    updateView({ sort: event.target.value });
+  }
+  if (event.target.name === 'format') {
+    // An empty selection means no formats; an absent filter means all formats.
+    const selected = [...controls.querySelectorAll('[name="format"]:checked:not(:disabled)')].map(input => input.value);
+    updateView({ formats: selected.length ? selected : ['none'] });
+  }
+});
+$('date-toggle').addEventListener('click', () => {
+  updateView({ calendarOpen: !view.calendarOpen }, { redraw: false });
+  if (view.calendarOpen) $('calendar-days').querySelector('[tabindex="0"]')?.focus();
+});
+$('calendar-done').addEventListener('click', () => closeCalendar(true));
+$('month-previous').addEventListener('click', () => updateView({ month: shiftMonth(view.month, -1) }, { redraw: false }));
+$('month-next').addEventListener('click', () => updateView({ month: shiftMonth(view.month, 1) }, { redraw: false }));
+function setCalendarMonth() {
+  updateView({ month: $('calendar-year').value.padStart(4, '0') + '-' + $('calendar-month').value.padStart(2, '0') }, { redraw: false });
+}
+$('calendar-month').addEventListener('change', setCalendarMonth);
+$('calendar-year').addEventListener('change', setCalendarMonth);
+$('calendar-days').addEventListener('click', event => {
+  const button = event.target.closest('[data-day]'); if (!button) return;
+  updateView(chooseDay(view, button.dataset.day)); focusDay(button.dataset.day);
+});
+$('calendar-days').addEventListener('keydown', event => {
+  const day = event.target.dataset.day; if (!day) return;
+  let next;
+  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) next = shiftDay(day, { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key]);
+  if (event.key === 'Home') next = shiftDay(day, -((new Date(day + 'T12:00:00Z').getUTCDay() + 6) % 7));
+  if (event.key === 'End') next = shiftDay(day, 6 - ((new Date(day + 'T12:00:00Z').getUTCDay() + 6) % 7));
+  if (event.key === 'PageUp' || event.key === 'PageDown') {
+    const month = shiftMonth(day.slice(0, 7), event.key === 'PageUp' ? -1 : 1);
+    const days = monthDays(month).days; next = days[Math.min(Number(day.slice(-2)), days.length) - 1];
+  }
+  if (next) { event.preventDefault(); focusDay(next); }
+});
+document.querySelectorAll('[data-date-mode]').forEach(button => button.addEventListener('click', () => {
+  updateView({ date: button.dataset.dateMode, from: '', to: '', calendarOpen: false }); $('date-toggle').focus();
+}));
+$('filter-toggle').addEventListener('click', () => updateView({ filtersOpen: !(view.filtersOpen || view.calendarOpen), calendarOpen: false }, { redraw: false }));
+$('sort-toggle').addEventListener('click', () => {
+  const open = controls.classList.toggle('sort-open'); $('sort-toggle').setAttribute('aria-expanded', String(open));
+  if (open) $('archive-sort').querySelector(':checked')?.focus();
 });
 $('reset-filters').addEventListener('click', () => {
-  view = { ...readView(''), sort: view.sort, filtersOpen: view.filtersOpen };
-  syncControls();
-  updateView();
-  $('archive-search').focus();
+  updateView({ ...readView(''), sort: view.sort, filtersOpen: view.filtersOpen }); $('archive-search').focus();
+});
+document.addEventListener('pointerdown', event => {
+  if (!event.target.closest('#archive-date')) closeCalendar();
+  if (!event.target.closest('#archive-sort, #sort-toggle')) { controls.classList.remove('sort-open'); $('sort-toggle').setAttribute('aria-expanded', 'false'); }
+});
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  if (view.calendarOpen) { event.preventDefault(); closeCalendar(true); }
+  if (controls.classList.contains('sort-open')) { controls.classList.remove('sort-open'); $('sort-toggle').setAttribute('aria-expanded', 'false'); $('sort-toggle').focus(); }
 });
 $('retry-catalogue').addEventListener('click', start);
 $('image-grid').addEventListener('click', event => {

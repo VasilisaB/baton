@@ -2,5 +2,5 @@
 export const archiveConfig = Object.freeze({
   // Set to an HTTPS public catalogue snapshot or read-only API URL.
   // Relative media URLs are resolved against that catalogue URL.
-  catalogueUrl: null,
+  catalogueUrl: 'https://archive-api.vasilisa-boronnikova.workers.dev/catalogue.json',
 });

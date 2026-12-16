@@ -17,56 +17,50 @@
   <header class="site-header grid">
     <a class="site-name" href="./">vasya baton</a>
     <a href="archive.html" aria-current="page" data-gallery-link>archive</a>
-    <a href="./">home</a>
+    <a class="home-link" href="./">home</a>
     <a href="contact.html">contact</a>
   </header>
   <main id="content">
     <section class="archive-gallery" id="gallery-view" aria-labelledby="archive-title">
-      <div class="archive-title grid">
-        <h1 class="medium" id="archive-title">archive</h1>
-        <p class="archive-scope" id="result-scope">all images</p>
-        <p class="archive-count" id="image-count" aria-live="polite" aria-atomic="true">loading…</p>
-      </div>
       <form class="archive-controls" id="archive-controls" role="search" aria-label="search and filter images">
-        <div class="archive-toolbar grid">
-          <label class="archive-search">
-            <span class="visually-hidden">search filenames or tags</span>
-            <input id="archive-search" name="q" type="search" placeholder="search" autocomplete="off" spellcheck="false">
-          </label>
-          <button class="text-action" id="filter-toggle" type="button" aria-expanded="false" aria-controls="archive-filters">filter</button>
-          <label class="archive-sort">
-            <span class="visually-hidden">sort images</span>
-            <select class="text-select" name="sort" id="archive-sort">
-              <option value="newest">newest first</option>
-              <option value="oldest">oldest first</option>
-              <option value="filename">filename a–z</option>
-            </select>
-          </label>
-        </div>
-        <div class="archive-filters" id="archive-filters" hidden>
-          <fieldset>
-            <legend>date</legend>
-            <label>
-              <span class="visually-hidden">filter by date</span>
-              <select class="text-select" id="date-filter" name="date">
-                <option value="all">all dates</option>
-                <option value="dated">with a date</option>
-                <option value="unknown">unknown date</option>
-                <option value="range">date range</option>
-              </select>
-            </label>
-            <div class="date-range" id="date-range" hidden>
-              <label>from<input type="date" name="from" id="date-from"></label>
-              <label>to<input type="date" name="to" id="date-to"></label>
+        <div class="archive-title grid">
+          <h1 class="medium" id="archive-title">archive</h1>
+          <p class="archive-mobile-count" id="mobile-count" aria-live="polite">loading…</p>
+          <div class="archive-date" id="archive-date">
+            <button class="date-toggle text-action" id="date-toggle" type="button" aria-expanded="false" aria-controls="date-popover" aria-haspopup="dialog"><span class="control-label">date</span><span id="date-value">all dates</span></button>
+            <div class="date-popover" id="date-popover" role="dialog" aria-labelledby="calendar-label" hidden>
+              <div class="calendar-heading">
+                <button class="text-action" id="month-previous" type="button" aria-label="previous month">‹</button>
+                <div class="calendar-month-selects">
+                  <label><span class="visually-hidden">month</span><select id="calendar-month" aria-label="month"></select></label>
+                  <label><span class="visually-hidden">year</span><select id="calendar-year" aria-label="year"></select></label>
+                </div>
+                <button class="text-action" id="month-next" type="button" aria-label="next month">›</button>
+              </div>
+              <p class="visually-hidden" id="calendar-label" aria-live="polite">choose a date or range</p>
+              <div class="calendar-weekdays" aria-hidden="true"><span>m</span><span>t</span><span>w</span><span>t</span><span>f</span><span>s</span><span>s</span></div>
+              <div class="calendar-days" id="calendar-days" role="group" aria-label="days"></div>
+              <p class="calendar-hint" id="calendar-hint">choose a date, then an end date</p>
+              <div class="calendar-modes" aria-label="date options">
+                <button class="text-action" type="button" data-date-mode="all">all dates</button>
+                <button class="text-action" type="button" data-date-mode="dated">dated</button>
+                <button class="text-action" type="button" data-date-mode="unknown">unknown</button>
+              </div>
+              <button class="calendar-done text-action" id="calendar-done" type="button">done</button>
             </div>
+          </div>
+          <fieldset class="archive-formats" id="format-filter"><legend class="visually-hidden">file formats, select any</legend></fieldset>
+        </div>
+        <div class="archive-toolbar grid">
+          <label class="archive-search"><span class="visually-hidden">search filenames or tags</span><input id="archive-search" name="q" type="search" placeholder="search" autocomplete="off" spellcheck="false"></label>
+          <p class="archive-count" id="image-count" aria-live="polite" aria-atomic="true">loading…</p>
+          <button class="text-action" id="filter-toggle" type="button" aria-expanded="false" aria-controls="archive-date format-filter">filter</button>
+          <fieldset class="archive-sort" id="archive-sort"><legend class="visually-hidden">sort images</legend>
+            <label><input type="radio" name="sort" value="newest" checked><span>newest first</span></label>
+            <label><input type="radio" name="sort" value="oldest"><span>oldest first</span></label>
+            <label><input type="radio" name="sort" value="filename"><span>name a-z</span></label>
           </fieldset>
-          <fieldset>
-            <legend>format</legend>
-            <label>
-              <span class="visually-hidden">filter by file format</span>
-              <select class="text-select" id="format-filter" name="format"><option value="all">all formats</option></select>
-            </label>
-          </fieldset>
+          <button class="text-action mobile-sort-toggle" id="sort-toggle" type="button" aria-expanded="false" aria-controls="archive-sort">newest first</button>
         </div>
       </form>
       <div class="archive-results" id="archive-results" aria-busy="true">
@@ -101,5 +95,6 @@
       </div>
     </section>
   </main>
+  <footer class="site-footer archive-footer grid"><p>okay, bye!</p></footer>
 </body>
 </html>

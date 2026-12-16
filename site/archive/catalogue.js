@@ -65,6 +65,14 @@ export function fileFormat(asset) {
   return extension || asset.mediaType.split('/')[1] || 'unknown';
 }
 
+export function formatFamily(asset) {
+  const extension = fileFormat(asset);
+  if (['jpg', 'jpeg'].includes(extension)) return 'jpg';
+  if (['cr2', 'cr3', 'nef', 'arw', 'dng', 'raf', 'orf', 'rw2', 'raw'].includes(extension)) return 'raw';
+  if (extension === 'heif') return 'heic';
+  return extension;
+}
+
 export function readView(search) {
   const params = new URLSearchParams(search);
   const date = params.get('date');
@@ -73,9 +81,11 @@ export function readView(search) {
     q: params.get('q') || '',
     date: ['all', 'dated', 'unknown', 'range'].includes(date) ? date : 'all',
     from: validDay(params.get('from')) ? params.get('from') : '', to: validDay(params.get('to')) ? params.get('to') : '',
-    format: params.get('format') || 'all',
+    formats: [...new Set(params.getAll('format').flatMap(value => value.split(',')).map(value => value.toLowerCase()).filter(value => /^[a-z0-9]+$/.test(value) && value !== 'all').map(value => formatFamily({ filename: 'image.' + value })))],
     sort: ['newest', 'oldest', 'filename'].includes(sort) ? sort : 'newest',
     filtersOpen: params.get('filters') === '1', image: params.get('image') || '',
+    calendarOpen: params.get('calendar') === '1',
+    month: /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(params.get('month') || '') ? params.get('month') : '',
   };
 }
 
@@ -87,10 +97,12 @@ export function viewSearch(view) {
     if (view.from) params.set('from', view.from);
     if (view.to) params.set('to', view.to);
   }
-  if (view.format !== 'all') params.set('format', view.format);
+  for (const format of view.formats) params.append('format', format);
   if (view.sort !== 'newest') params.set('sort', view.sort);
   if (view.filtersOpen) params.set('filters', '1');
   if (view.image) params.set('image', view.image);
+  if (view.calendarOpen) params.set('calendar', '1');
+  if (view.month) params.set('month', view.month);
   const search = params.toString();
   return search ? '?' + search : '';
 }
@@ -100,11 +112,12 @@ export function selectAssets(assets, view) {
   const query = view.q.trim().toLocaleLowerCase();
   return assets.filter(asset => {
     if (query && ![asset.filename, ...asset.tags].some(text => text.toLocaleLowerCase().includes(query))) return false;
-    if (view.format !== 'all' && fileFormat(asset) !== view.format) return false;
+    if (view.formats.length && !view.formats.some(format => format === formatFamily(asset) || format === fileFormat(asset))) return false;
     const day = asset.capturedAt?.slice(0, 10);
     if (view.date === 'unknown' && day) return false;
     if (view.date === 'dated' && !day) return false;
-    if (view.date === 'range' && (!day || view.from && day < view.from || view.to && day > view.to)) return false;
+    const to = view.to || view.from;
+    if (view.date === 'range' && (!day || view.from && day < view.from || to && day > to)) return false;
     return true;
   }).sort((a, b) => {
     if (view.sort === 'filename') return a.filename.localeCompare(b.filename, undefined, { numeric: true, sensitivity: 'base' });
