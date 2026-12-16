@@ -190,3 +190,16 @@ test('filtered catalogue links keep serving all media for retained photos',async
     assert.equal((await f.request(url.pathname.replace(catalogue.revision,f.data.revision),{method:'HEAD'})).status,200);
   }
 });
+test('all Groß filenames are withdrawn independently of known hashes, and retained previous-policy links survive',async()=>{
+  const f=await fixture({multiplePlans:true});const source=structuredClone(f.data);
+  source.assets[0].filename='Groß (DSC09999).jpeg';
+  const data=validatePublication(source,f.env);
+  const policy={schemaVersion:1,revision:'e123456789abc',originalSha256:[],largePreviewSha256:[],
+    excludeAllGrossCameraPhotos:true,previousPolicyRevisions:['e111111111111']};
+  const filtered=applyExclusions(data,policy);
+  assert.equal(filtered.assets.length,1);assert(!filtered.assetsById.has(uuid));
+  assert(filtered.assetsById.get(source.assets[1].id).allowedRevisions.has(source.revision+'-e111111111111'));
+  source.assets[0].filename='DSC09999.jpg';
+  assert.equal(applyExclusions(validatePublication(source,f.env),policy).assets.length,2);
+  assert.throws(()=>applyExclusions(data,{...policy,previousPolicyRevisions:['bad']}));
+});

@@ -86,12 +86,17 @@ export function applyExclusions(data, policy = exclusions) {
   if (policy.schemaVersion !== 1 || !/^e[a-f0-9]{12}$/.test(policy.revision) ||
       !Array.isArray(policy.originalSha256) || !Array.isArray(policy.largePreviewSha256) ||
       [...policy.originalSha256,...policy.largePreviewSha256].some(x => !SHA.test(x))) throw new Error('Invalid exclusion policy');
+  if (policy.excludeAllGrossCameraPhotos !== undefined && typeof policy.excludeAllGrossCameraPhotos !== 'boolean') throw new Error('Invalid filename-family policy');
+  const previous = policy.previousPolicyRevisions || [];
+  if (!Array.isArray(previous) || previous.length > 20 || new Set(previous).size !== previous.length || previous.some(x => !/^e[a-f0-9]{12}$/.test(x))) throw new Error('Invalid previous policy revisions');
   const originals = new Set(policy.originalSha256), previews = new Set(policy.largePreviewSha256);
-  const kept = data.assets.filter(asset => !originals.has(asset.media.original.sha256) && !previews.has(asset.media.large.sha256));
+  const kept = data.assets.filter(asset => !originals.has(asset.media.original.sha256) && !previews.has(asset.media.large.sha256) &&
+    !(policy.excludeAllGrossCameraPhotos && /^Gro(?:ß|ss) \(DSC\d{5}\)\.(?:jpg|jpeg)$/iu.test(asset.filename.normalize('NFC'))));
   if (kept.length === data.assets.length) return data;
   const revision = `${data.revision}-${policy.revision}`;
   if (!REV.test(revision)) throw new Error('Invalid filtered revision');
-  const assets = kept.map(asset => ({...data.assetsById.get(asset.id), allowedRevisions:new Set([...data.assetsById.get(asset.id).allowedRevisions, revision])}));
+  const assets = kept.map(asset => ({...data.assetsById.get(asset.id), allowedRevisions:new Set([...data.assetsById.get(asset.id).allowedRevisions, revision,
+    ...previous.map(value => `${data.revision}-${value}`)])}));
   return {...data, revision, assets, assetsById:new Map(assets.map(asset => [asset.id,asset]))};
 }
 async function publication(env) {

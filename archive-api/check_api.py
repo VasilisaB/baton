@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import time
 import traceback
@@ -60,7 +61,8 @@ def main():
     source_revision = expected['revision']
     policy = json.loads(Path(__file__).with_name('exclusions.json').read_text())
     blocked_originals, blocked_previews = set(policy['originalSha256']), set(policy['largePreviewSha256'])
-    withdrawn = [asset for asset in expected['assets'] if asset['media']['original']['sha256'] in blocked_originals or asset['media']['large']['sha256'] in blocked_previews]
+    withdrawn = [asset for asset in expected['assets'] if asset['media']['original']['sha256'] in blocked_originals or asset['media']['large']['sha256'] in blocked_previews or
+                 (policy.get('excludeAllGrossCameraPhotos') and re.fullmatch(r'Gro(?:ß|ss) \(DSC\d{5}\)\.(?:jpg|jpeg)',asset['filename'],re.IGNORECASE))]
     expected['assets'] = [asset for asset in expected['assets'] if asset not in withdrawn]
     if withdrawn:
         expected['revision'] += '-' + policy['revision']
@@ -120,7 +122,7 @@ def main():
             job.result()
             if count%60==0:print(str(count)+"/"+str(len(tasks))+" public media HEAD checks passed.",flush=True)
     denied_urls = [base+'/r/'+revision+'/media/'+asset['id']+'/'+kind for asset in withdrawn
-                  for revision in set([source_revision,expected['revision'],*asset.get('previousRevisions',[])])
+                  for revision in set([source_revision,expected['revision'],*asset.get('previousRevisions',[]),*[source_revision+'-'+x for x in policy.get('previousPolicyRevisions',[])]])
                   for kind in ('thumb','preview','large','original')]
     def denied(url):
         assert request(url,'HEAD')[0]==404, 'Withdrawn media remains accessible'
