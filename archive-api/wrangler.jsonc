@@ -3,6 +3,7 @@
   "main": "worker.mjs",
   "account_id": "f4e30ed37ea79104e35709371c5febba",
   "compatibility_date": "2026-12-15",
+  "compatibility_flags": ["fetch_redirect_error"],
   "workers_dev": true,
   "vars": {
     "ALLOWED_ORIGINS": "https://vasilisab.github.io",
