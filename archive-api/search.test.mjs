@@ -6,7 +6,7 @@ import {paidQuery,normalized,cleanQuery,validateIndex,rank,SearchError} from './
 import config from './search-config.json' with {type:'json'};
 function database(){
  const sqlite=new DatabaseSync(':memory:');sqlite.exec(readFileSync(new URL('./search-schema.sql',import.meta.url),'utf8'));
- const db={sqlite,prepare(sql){const stmt=sqlite.prepare(sql);return {bind(...values){return {async first(){return stmt.get(...values)||null;},async run(){return {success:true,meta:{changes:Number(stmt.run(...values).changes)}};},_all(){return {success:true,results:stmt.columns().length?stmt.all(...values):(stmt.run(...values),[])};}};}};},async batch(statements){sqlite.exec('BEGIN');try{const results=statements.map(x=>x._all());sqlite.exec('COMMIT');return results;}catch(error){sqlite.exec('ROLLBACK');throw error;}}};
+ const db={sqlite,prepare(sql){const stmt=sqlite.prepare(sql);return {bind(...values){return {async first(){return stmt.get(...values)||null;},async run(){const before=sqlite.prepare('SELECT total_changes() AS n').get().n;stmt.run(...values);return {success:true,meta:{changes:sqlite.prepare('SELECT total_changes() AS n').get().n-before}};},_all(){return {success:true,results:stmt.columns().length?stmt.all(...values):(stmt.run(...values),[])};}};}};},async batch(statements){sqlite.exec('BEGIN');try{const results=statements.map(x=>x._all());sqlite.exec('COMMIT');return results;}catch(error){sqlite.exec('ROLLBACK');throw error;}}};
  return db;
 }
 const vector=[1,...Array(3071).fill(0)];

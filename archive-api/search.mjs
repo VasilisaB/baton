@@ -92,7 +92,9 @@ export async function paidQuery(db,key,query,ip,{fetcher=fetch,now=Math.floor(Da
  let reserved=false;
  try{
   await at('provider-preflight',()=>providerReady(key,fetcher,now));
-  const reservation=await at('budget-reserve',()=>db.prepare("UPDATE archive_search_jobs SET status='reserved' WHERE query_key=? AND token=? AND status='claimed'").bind(queryKey,token).run());need(reservation.meta.changes===1);reserved=true;
+  // D1's meta.changes includes trigger writes. Validate the returned job token
+  // instead of treating its total row count as a single-row update count.
+  await at('budget-reserve',async()=>{const reservation=await db.prepare("UPDATE archive_search_jobs SET status='reserved' WHERE query_key=? AND token=? AND status='claimed' RETURNING token").bind(queryKey,token).first();need(reservation?.token===token);});reserved=true;
   await beforeCall();
   const response=await fetcher(API+'/embeddings',{method:'POST',redirect:'error',signal:AbortSignal.timeout(25000),headers:{Authorization:'Bearer '+key,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({model:config.model,input:config.queryPrefix+query,encoding_format:'float',provider:{order:['google-vertex'],allow_fallbacks:false,data_collection:'deny'}})});
   const result=await boundedJSON(response);need([config.model,'gemini-embedding-2'].includes(result.model)&&result.data?.length===1&&result.data[0].embedding?.length===3072);
