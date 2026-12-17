@@ -3,6 +3,7 @@ const API='https://openrouter.ai/api/v1', DAY=86400, RATE=0.45, RESERVE=3687;
 let indexCache=null, providerCache=null;
 export class SearchError extends Error {constructor(message,status=503,retry=0){super(message);this.status=status;this.retry=retry;}}
 const need=(value,message='Description search is temporarily unavailable.')=>{if(!value)throw new SearchError(message);};
+const at=async(stage,run)=>{try{return await run();}catch(error){error.searchStage??=stage;throw error;}};
 export const sha=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',typeof bytes==='string'?new TextEncoder().encode(bytes):bytes)),x=>x.toString(16).padStart(2,'0')).join('');
 export function normalized(values,size=768){
  need((Array.isArray(values)||values instanceof Float32Array)&&values.length>=size);
@@ -25,7 +26,7 @@ async function boundedJSON(response,maximum=120000){
 }
 async function providerReady(key,fetcher,now){
  const keyHash=await sha(key);if(providerCache?.key===keyHash&&providerCache.until>now)return;
- const get=path=>fetcher(API+path,{headers:{Authorization:'Bearer '+key,Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(10000)}).then(r=>boundedJSON(r));
+ const get=path=>at(path==='/key'?'key-check':'price-check',()=>fetcher(API+path,{headers:{Authorization:'Bearer '+key,Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(10000)}).then(r=>boundedJSON(r)));
  const info=(await get('/key')).data;
  need(info?.limit!==null&&Number(info?.limit)>0&&Number(info.limit)<=0.10&&!info.limit_reset&&!info.is_management_key&&Number(info.limit_remaining)>0,'Description search is unavailable. Filename search still works.');
  const endpoints=(await get('/models/google/gemini-embedding-2/endpoints')).data?.endpoints?.filter(x=>x.tag?.startsWith('google-vertex/'));
@@ -90,8 +91,8 @@ export async function paidQuery(db,key,query,ip,{fetcher=fetch,now=Math.floor(Da
  if(!claimed)throw new SearchError('This description is still being processed. Try again shortly.',503,5);
  let reserved=false;
  try{
-  await providerReady(key,fetcher,now);
-  const reservation=await db.prepare("UPDATE archive_search_jobs SET status='reserved' WHERE query_key=? AND token=? AND status='claimed'").bind(queryKey,token).run();need(reservation.meta.changes===1);reserved=true;
+  await at('provider-preflight',()=>providerReady(key,fetcher,now));
+  const reservation=await at('budget-reserve',()=>db.prepare("UPDATE archive_search_jobs SET status='reserved' WHERE query_key=? AND token=? AND status='claimed'").bind(queryKey,token).run());need(reservation.meta.changes===1);reserved=true;
   await beforeCall();
   const response=await fetcher(API+'/embeddings',{method:'POST',redirect:'error',signal:AbortSignal.timeout(25000),headers:{Authorization:'Bearer '+key,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({model:config.model,input:config.queryPrefix+query,encoding_format:'float',provider:{order:['google-vertex'],allow_fallbacks:false,data_collection:'deny'}})});
   const result=await boundedJSON(response);need([config.model,'gemini-embedding-2'].includes(result.model)&&result.data?.length===1&&result.data[0].embedding?.length===3072);
@@ -106,10 +107,12 @@ export async function paidQuery(db,key,query,ip,{fetcher=fetch,now=Math.floor(Da
   ]);
   return {vector,cached:false};
  }catch(error){
-  await db.prepare("UPDATE archive_search_jobs SET status='failed' WHERE query_key=? AND token=? AND status IN ('claimed','reserved')").bind(queryKey,token).run().catch(()=>{});
+  // Only a claimed job is known not to have reached a paid request. An already
+  // reserved job retains both its budget and lease even after uncertain failure.
+  await db.prepare("UPDATE archive_search_jobs SET lease_until=CASE WHEN status='claimed' THEN ? ELSE lease_until END,status='failed' WHERE query_key=? AND token=? AND status IN ('claimed','reserved')").bind(now,queryKey,token).run().catch(()=>{});
   if(String(error.message).includes('SEARCH_BUDGET_EXHAUSTED'))throw new SearchError('Description search allowance reached. Filename search still works.',429);
   if(error instanceof SearchError)throw error;
-  throw new SearchError(reserved?'Description search failed. Filename search still works.':'Description search is unavailable. Filename search still works.');
+  throw Object.assign(new SearchError(reserved?'Description search failed. Filename search still works.':'Description search is unavailable. Filename search still works.'),{searchStage:error.searchStage||'paid-query'});
  }
 }
 export async function semanticSearch(request,env,publication){
@@ -121,7 +124,7 @@ export async function semanticSearch(request,env,publication){
  finally{await reader.cancel().catch(()=>{});}
  const bytes=new Uint8Array(size);let offset=0;for(const value of chunks){bytes.set(value,offset);offset+=value.length;}
  let payload;try{payload=JSON.parse(new TextDecoder().decode(bytes));}catch{throw new SearchError('Invalid JSON.',400);}
- const query=cleanQuery(payload.q),index=await indexFor(env,publication);
+ const query=cleanQuery(payload.q),index=await at('index-load',()=>indexFor(env,publication));
  const result=await paidQuery(env.ARCHIVE_DB,env.OPENROUTER_SEARCH_KEY,query,request.headers.get('CF-Connecting-IP'));
  return {revision:publication.revision,results:rank(index,result.vector,publication),cached:result.cached};
 }

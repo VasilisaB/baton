@@ -181,8 +181,10 @@ export default {
         return new Response(JSON.stringify(result),{headers});
       }catch(error){
         const known=error instanceof SearchError;
+        const stages=['index-load','key-check','price-check','provider-preflight','budget-reserve','paid-query'];
+        const diagnostic=stages.includes(error.searchStage)?error.searchStage:'search';
         return response(request,env,known?error.message:'Description search is unavailable. Filename search still works.',known?error.status:503,
-          known&&error.retry?{'Retry-After':String(error.retry)}:{});
+          {'X-Archive-Search-Error':diagnostic,...(known&&error.retry?{'Retry-After':String(error.retry)}:{})});
       }
     }
     if (!['GET','HEAD'].includes(request.method)) return response(request,env,'Method not allowed',405,{Allow:'GET, HEAD, OPTIONS'});

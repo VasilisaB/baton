@@ -59,6 +59,14 @@ test('provider failures keep their reservation; an expensive provider never rece
  const db=database(),p=provider({fail:true});await assert.rejects(paidQuery(db,p.key,'failed','127.0.0.1',{fetcher:p.fetcher,now:40000}));assert.equal(allowance(db),3687);
  const bad=provider({expensive:true});await assert.rejects(paidQuery(db,bad.key,'expensive','127.0.0.2',{fetcher:bad.fetcher,now:40000}));assert.equal(bad.calls.length,0);assert.equal(allowance(db),3687);db.sqlite.close();
 });
+test('a failed read-only preflight releases the query lease without a paid request',async()=>{
+ const db=database(),p=provider();
+ const failed=async()=>{throw Error('preflight network failure');};
+ await assert.rejects(paidQuery(db,p.key,'recoverable query','ip',{fetcher:failed,now:41000}),error=>error.searchStage==='key-check');
+ assert.equal(allowance(db),0);assert.equal(p.calls.length,0);
+ const result=await paidQuery(db,p.key,'recoverable query','ip',{fetcher:p.fetcher,now:41001});
+ assert(!result.cached);assert.equal(p.calls.length,1);db.sqlite.close();
+});
 test('per-client new-query limit stops paid calls but cached queries remain available',async()=>{
  const db=database(),p=provider();for(let i=0;i<10;i++)await paidQuery(db,p.key,'query '+i,'one-ip',{fetcher:p.fetcher,now:50000});
  await assert.rejects(paidQuery(db,p.key,'eleven','one-ip',{fetcher:p.fetcher,now:50000}),error=>error.status===429);

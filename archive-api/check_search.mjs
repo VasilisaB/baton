@@ -19,7 +19,7 @@ if(args.url){
  const query='Coffee cups on a table seen from above';let prior;
  for(let attempt=0;attempt<2;attempt++){
   const response=await fetch(args.url.replace(/\/$/,'')+'/search',{method:'POST',headers:{Origin:'https://vasilisab.github.io','Content-Type':'application/json','User-Agent':'PhotoArchiveSearchVerifier/1.0'},body:JSON.stringify({q:query}),signal:AbortSignal.timeout(60000)});
-  if(!response.ok)throw Error('Live search status '+response.status+': '+await response.text());
+  if(!response.ok)throw Error('Live search status '+response.status+' ['+(response.headers.get('X-Archive-Search-Error')||'unclassified')+']: '+await response.text());
   const payload=await response.json();
   if(payload.revision!==publication.revision||payload.results.length!==ranked.length||new Set(payload.results.map(x=>x.id)).size!==ranked.length||payload.results.some(x=>!publication.assetsById.has(x.id)||!Number.isFinite(x.score)))throw Error('Public search membership differs');
   if(attempt===1&&(!payload.cached||JSON.stringify(payload.results)!==JSON.stringify(prior)))throw Error('Repeated query was not cached');
