@@ -76,6 +76,7 @@ export async function paidQuery(db,key,query,ip,{fetcher=fetch,now=Math.floor(Da
  const queryKey=await sha(config.contractId+'\n'+config.queryPrefix+query);
  const cached=await db.prepare('SELECT vector_json FROM archive_search_cache WHERE query_key=? AND expires_at>?').bind(queryKey,now).first();
  if(cached)return {vector:normalized(JSON.parse(cached.vector_json)),cached:true};
+ key=typeof key==='string'?key.trim():key;
  need(typeof key==='string'&&/^sk-or-v1-[A-Za-z0-9_-]{20,220}$/.test(key),'Description search is unavailable. Filename search still works.');
  need(typeof ip==='string'&&ip.length>0&&ip.length<=64);
  const client=await clientHash(key,ip),hour=Math.floor(now/3600)*3600,day=Math.floor(now/DAY)*DAY;

@@ -42,6 +42,12 @@ test('concurrent duplicate requests make at most one paid model call',async()=>{
  const db=database(),p=provider();const results=await Promise.allSettled(Array.from({length:5},()=>paidQuery(db,p.key,'same query','127.0.0.1',{fetcher:p.fetcher,now:20000})));
  assert.equal(p.calls.length,1);assert.equal(results.filter(x=>x.status==='fulfilled').length,1);assert.equal(allowance(db),9);db.sqlite.close();
 });
+test('copied credential whitespace is removed before validation and provider requests',async()=>{
+ const db=database(),p=provider();
+ const fetcher=(url,options)=>{assert.equal(options.headers.Authorization,'Bearer '+p.key);return p.fetcher(url,options);};
+ await paidQuery(db,' \n'+p.key+'\n','trimmed secret','ip',{fetcher,now:21000});
+ assert.equal(p.calls.length,1);assert.equal(allowance(db),9);db.sqlite.close();
+});
 test('concurrent uncertain requests cannot exceed the hard global spending allowance',async()=>{
  const db=database(),p=provider({fail:true});
  db.sqlite.prepare("UPDATE archive_search_budget SET spent_microusd=95000").run();

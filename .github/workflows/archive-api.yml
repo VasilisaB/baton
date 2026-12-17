@@ -18,11 +18,7 @@ jobs:
         env:
           OPENROUTER_SEARCH_KEY: ${{ secrets.ARCHIVE_OPENROUTER_SEARCH_KEY }}
         run: |
-          python3 - <<'PY'
-          import os
-          if not os.environ.get('OPENROUTER_SEARCH_KEY','').startswith('sk-or-v1-'):
-              raise SystemExit('Add ARCHIVE_OPENROUTER_SEARCH_KEY to repository secrets before deploying semantic search.')
-          PY
+          node archive-api/check_search_key.mjs
       - name: Download private inventory seed
         uses: cloudflare/wrangler-action@v4
         with:
