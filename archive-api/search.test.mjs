@@ -67,6 +67,17 @@ test('a failed read-only preflight releases the query lease without a paid reque
  const result=await paidQuery(db,p.key,'recoverable query','ip',{fetcher:p.fetcher,now:41001});
  assert(!result.cached);assert.equal(p.calls.length,1);db.sqlite.close();
 });
+test('redeployment recovers historical unpaid leases while preserving uncertain paid leases',async()=>{
+ const db=database(),p=provider();
+ await assert.rejects(paidQuery(db,p.key,'unpaid','ip',{fetcher:async()=>{throw Error('offline');},now:42000}));
+ db.sqlite.prepare('UPDATE archive_search_jobs SET lease_until=999999').run();
+ db.sqlite.exec(readFileSync(new URL('./search-schema.sql',import.meta.url),'utf8'));
+ assert.equal(db.sqlite.prepare('SELECT lease_until FROM archive_search_jobs').get().lease_until,0);
+ const bad=provider({fail:true});await assert.rejects(paidQuery(db,bad.key,'uncertain','ip',{fetcher:bad.fetcher,now:42001}));
+ db.sqlite.exec(readFileSync(new URL('./search-schema.sql',import.meta.url),'utf8'));
+ assert.equal(db.sqlite.prepare("SELECT lease_until FROM archive_search_jobs WHERE status='failed' AND lease_until>0").get().lease_until,45601);
+ assert.equal(allowance(db),3687);db.sqlite.close();
+});
 test('per-client new-query limit stops paid calls but cached queries remain available',async()=>{
  const db=database(),p=provider();for(let i=0;i<10;i++)await paidQuery(db,p.key,'query '+i,'one-ip',{fetcher:p.fetcher,now:50000});
  await assert.rejects(paidQuery(db,p.key,'eleven','one-ip',{fetcher:p.fetcher,now:50000}),error=>error.status===429);

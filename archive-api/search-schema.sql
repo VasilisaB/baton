@@ -21,3 +21,7 @@ BEGIN
 END;
 CREATE TABLE IF NOT EXISTS archive_search_cache (query_key TEXT PRIMARY KEY, vector_json TEXT NOT NULL, expires_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS archive_search_limits (scope TEXT NOT NULL, window_start INTEGER NOT NULL, count INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(scope,window_start));
+-- Recover leases left by the initial read-only preflight failure only when the
+-- atomic ledger proves that no paid request has ever been reserved.
+UPDATE archive_search_jobs SET lease_until=0 WHERE status='failed' AND
+ (SELECT calls FROM archive_search_budget WHERE scope='public-search-v1')=0;
