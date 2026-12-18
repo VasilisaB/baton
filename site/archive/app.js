@@ -41,9 +41,16 @@ function preview(asset, large = false) {
   img.loading = large ? 'eager' : 'lazy';
   img.setAttribute('data-motion-media', '');
   if (asset.width && asset.height) { img.width = asset.width; img.height = asset.height; }
+  let attempts = 0;
+  img.addEventListener('load', () => img.style.removeProperty('opacity'));
   img.addEventListener('error', () => {
-    wrapper.replaceChildren(node('span', 'preview-failed', 'preview unavailable'));
-  }, { once: true });
+    if (!wrapper.isConnected) return;
+    if (attempts < 2) {
+      img.style.opacity = '0';
+      const delay = [600, 1800][attempts++];
+      setTimeout(() => { if (wrapper.isConnected) img.src = large ? asset.largePreviewUrl : asset.previewUrl; }, delay);
+    } else wrapper.replaceChildren(node('span', 'preview-failed', 'preview unavailable'));
+  });
   img.src = large ? asset.largePreviewUrl : asset.previewUrl;
   wrapper.append(img);
   return wrapper;
