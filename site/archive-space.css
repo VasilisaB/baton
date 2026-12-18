@@ -2,3 +2,19 @@
 @media(max-width:640px){.archive-modes{font-size:clamp(24px,6.6vw,32px)}.space-presets{justify-content:space-between;gap:12px}.space-focus{font-size:10px;gap:10px;flex-wrap:wrap}.space-focus>span{max-width:135px}.space-focus select{max-width:125px}.space-stage{height:clamp(340px,calc(100svh - 330px),680px)}.space-mode .archive-results{margin-top:0}}
 
 .space-stage:focus{outline:none}.space-stage:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
+
+/* Solid, two-sided cards. Opacity/filter belong to each face: applying them
+   to the parent would flatten the thickness in CSS 3D. */
+.archive-page .space-card{backface-visibility:visible;will-change:transform;--card-depth:2px}
+.space-face{position:absolute;inset:0;display:block;background:var(--paper);backface-visibility:hidden;opacity:var(--card-opacity,1);filter:blur(var(--card-blur,0px)) saturate(var(--card-saturation,1))}
+.space-front{transform:translateZ(1px)}
+.space-back{transform:rotateY(180deg) translateZ(1px)}
+.space-card::after{content:none}
+.space-face::after{content:"";position:absolute;inset:0;background:var(--paper);opacity:var(--mist,0);pointer-events:none}
+.space-edge{position:absolute;display:block;background:#a0a5aa;opacity:var(--card-opacity,1);pointer-events:none}
+.space-edge-top,.space-edge-bottom{left:0;width:100%;height:var(--card-depth);transform:rotateX(90deg)}
+.space-edge-top{top:-1px}.space-edge-bottom{bottom:-1px}
+.space-edge-left,.space-edge-right{top:0;width:var(--card-depth);height:100%;transform:rotateY(90deg)}
+.space-edge-left{left:-1px}.space-edge-right{right:-1px}
+.space-thumb-error{display:none}.space-card.unavailable .space-thumb-error{display:flex}
+.space-card.unavailable img{visibility:hidden}

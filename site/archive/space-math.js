@@ -12,3 +12,10 @@ export function nearestNeighbours(items,id,count=10){const center=items.find(a=>
 // Navigation only changes the camera. The complete position map stays untouched.
 export function focusCamera(items,id,positions,width,height,current){const item=items.find(a=>a.id===id);if(!item)return null;const p=positions.get(id),neighbours=nearestNeighbours(items,id),screenEdge=clamp(Math.min(width,height)*.32,115,180),distance=PHOTO_EDGE*1000/screenEdge-1000;return{neighbours,camera:{cx:p.x,cy:p.y,cz:p.z,yaw:current.yaw,pitch:current.pitch,distance}};}
 export function depthAppearance(point,camera,selected=false){if(selected)return{opacity:1,blur:0,mist:0,saturation:1,size:1};const p=project(point,camera);if(!p)return{opacity:.12,blur:2.5,mist:.75,saturation:.4,size:.45};const haze=clamp((-p.depth-400)/1600,0,.88);return{opacity:1-haze*.65,blur:haze*2.25,mist:haze*.66,saturation:1-haze*.55,size:1};}
+
+// Translate the camera along its screen plane, independent of world orientation.
+export function panCamera(camera, dx, dy) {
+  const unit=(1000+camera.distance)/1000, x=-dx*unit, y=-dy*unit;
+  const cy=Math.cos(camera.yaw),sy=Math.sin(camera.yaw),cp=Math.cos(camera.pitch),sp=Math.sin(camera.pitch);
+  return {...camera,cx:camera.cx+cy*x+sy*sp*y,cy:camera.cy+cp*y,cz:camera.cz+sy*x-cy*sp*y};
+}

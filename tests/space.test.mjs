@@ -17,3 +17,12 @@ import {readView,viewSearch} from '../site/archive/catalogue.js';
 import {readFile} from 'node:fs/promises';
 test('Space mode preserves date, format and image detail navigation in URLs',()=>{const v=readView('?mode=space&format=jpg&date=range&from=2025-01-01&to=2025-12-31&image=photo');assert.equal(v.mode,'space');assert.deepEqual(readView(viewSearch(v)),v);assert.equal(readView('?mode=unknown').mode,'gallery');});
 test('published layout has only approved asset IDs and derived atmosphere scores',async()=>{const p=JSON.parse(await readFile(new URL('../site/archive/space-layout-0f8335fbefae.json',import.meta.url)));const scores=normalizeSpaceLayout(p);assert.equal(scores.size,520);for(const item of p.items){assert.deepEqual(Object.keys(item).sort(),['id','scores']);assert.deepEqual(Object.keys(item.scores).sort(),['dreamlike','intimate','isolated']);}assert.throws(()=>normalizeSpaceLayout({...p,items:[p.items[0],p.items[0]]}));assert.throws(()=>normalizeSpaceLayout({...p,items:[{...p.items[0],scores:{dreamlike:6,intimate:1,isolated:1}}]}));});
+
+test('screen-plane panning follows the pointer at any orbit angle without rotating or zooming',async()=>{
+  const {panCamera}=await import('../site/archive/space-math.js');
+  for(const [yaw,pitch] of [[0,0],[.7,-.3],[Math.PI,.5]]){
+    const camera={cx:12,cy:34,cz:56,yaw,pitch,distance:1100};
+    const point={x:camera.cx,y:camera.cy,z:camera.cz},next=panCamera(camera,80,-25),p=project(point,next);
+    assert.ok(Math.abs(p.x-80)<1e-8);assert.ok(Math.abs(p.y+25)<1e-8);assert.equal(next.yaw,yaw);assert.equal(next.pitch,pitch);assert.equal(next.distance,camera.distance);
+  }
+});

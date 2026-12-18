@@ -7,7 +7,7 @@ await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 await cp(new URL('site/', root), out, { recursive: true });
 // Refresh the entire archive module graph together, including its configuration.
-const modules=['app.js','catalogue.js','calendar.js','config.js','search.js','space-view.js','space-math.js'];
+const modules=['app.js','catalogue.js','calendar.js','config.js','search.js','space-view.js','space-math.js','space-media.js'];
 const moduleVersion=createHash('sha256');
 for(const name of modules)moduleVersion.update(await readFile(new URL('archive/'+name,out)));
 const moduleHash=moduleVersion.digest('hex').slice(0,12);
