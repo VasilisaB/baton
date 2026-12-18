@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="vendor/lenis-1.3.30.css">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="archive.css">
+  <link rel="stylesheet" href="archive-space.css">
   <script src="motion.js"></script>
   <script src="vendor/lenis-1.3.30.min.js" defer></script>
   <script src="scroll.js" defer></script>
@@ -27,7 +28,7 @@
     <section class="archive-gallery" id="gallery-view" aria-labelledby="archive-title">
       <form class="archive-controls" id="archive-controls" role="search" aria-label="search and filter images">
         <div class="archive-title grid">
-          <h1 class="medium" id="archive-title" data-reveal><span class="reveal-mask"><span class="reveal-line">archive</span></span></h1>
+          <h1 class="medium" id="archive-title" data-reveal><span class="reveal-mask"><span class="reveal-line archive-modes"><button id="mode-gallery" type="button" aria-pressed="true">archive</button><span>/</span><button id="mode-space" type="button" aria-pressed="false">space</button></span></span></h1>
           <p class="archive-mobile-count" id="mobile-count" aria-live="polite">loading…</p>
           <div class="archive-date" id="archive-date">
             <button class="date-toggle text-action" id="date-toggle" type="button" aria-expanded="false" aria-controls="date-popover" aria-haspopup="dialog"><span class="control-label">date</span><span id="date-value">all dates</span></button>
@@ -56,7 +57,7 @@
         </div>
         <div class="archive-toolbar grid">
           <div class="archive-search"><label class="visually-hidden" for="archive-search">search images by description or filename</label><input id="archive-search" name="q" type="search" placeholder="search" autocomplete="off" spellcheck="false" maxlength="200" aria-describedby="search-status"><button class="text-action" id="search-submit" type="submit" aria-label="search by description">↵</button></div>
-          <p class="archive-placeholder" id="search-status" role="status" title="Descriptions are sent to Google through OpenRouter.">press return · descriptions use Gemini</p>
+          <p class="archive-placeholder" id="search-status" role="status" title="Descriptions are sent to Google through OpenRouter." hidden></p>
           <p class="visually-hidden" id="image-count" aria-live="polite" aria-atomic="true">loading…</p>
           <button class="text-action" id="filter-toggle" type="button" aria-expanded="false" aria-controls="archive-date format-filter">filter</button>
           <fieldset class="archive-sort" id="archive-sort"><legend class="visually-hidden">sort images</legend>
@@ -76,6 +77,11 @@
         </div>
         <ul class="archive-grid" id="image-grid" aria-label="archive images"></ul>
       </div>
+      <section class="archive-space" id="space-view" aria-label="image space" hidden>
+        <nav class="space-presets" aria-label="space views"><button type="button" data-space-preset="overview" aria-pressed="true">overview</button><button type="button" data-space-preset="dreamlike" aria-pressed="false">dreamlike</button><button type="button" data-space-preset="intimate" aria-pressed="false">intimate</button><button type="button" data-space-preset="isolated" aria-pressed="false">isolated</button></nav>
+        <div class="space-focus-slot"><div class="space-focus" data-space="focus" hidden><span data-space="name"></span><select data-space="neighbours" aria-label="nearest neighbours"><option value="">neighbours</option></select><button data-space="preview" type="button">open ↗</button></div></div>
+        <div class="space-stage" data-space="stage" tabindex="0" role="region" aria-label="image space"><div class="space-world" data-space="world"><div class="space-markers" data-space="markers" aria-hidden="true"></div><div class="space-cards" data-space="cards"></div></div></div>
+      </section>
       <div class="archive-end grid">
         <p id="end-count"></p>
         <a href="#content">back to top</a>

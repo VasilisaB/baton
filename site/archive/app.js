@@ -1,3 +1,5 @@
+import {createSpace, normalizeSpaceLayout} from './space-view.js';
+import {archiveConfig} from './config.js';
 import { loadCatalogue, fileFormat, formatFamily, readView, viewSearch, selectAssets } from './catalogue.js';
 import { monthDays, shiftDay, shiftMonth, chooseDay } from './calendar.js';
 import {searchDescriptions,selectSearchAssets} from './search.js';
@@ -80,6 +82,7 @@ function renderCalendar() {
 }
 
 function syncControls() {
+  $('mode-gallery').setAttribute('aria-pressed',String(view.mode!=='space'));$('mode-space').setAttribute('aria-pressed',String(view.mode==='space'));document.body.classList.toggle('space-mode',view.mode==='space'&&!view.image);
   $('archive-search').value = view.q;
   controls.querySelectorAll('[name="sort"]').forEach(input => { input.checked = input.value === view.sort; });
   controls.querySelectorAll('[name="format"]').forEach(input => {
@@ -95,7 +98,8 @@ function syncControls() {
   $('sort-toggle').textContent = { newest: 'newest first', oldest: 'oldest first', filename: 'name a-z',relevance:'relevance' }[view.sort];
   $('search-submit').disabled=searchState.pending;
   $('search-status').textContent=searchState.pending?'searching…':searchState.error||
-    (view.semantic&&searchState.q===view.q&&searchState.ranks?'closest images':'press return · descriptions use Gemini');
+    '';
+  $('search-status').hidden=!searchState.pending&&!searchState.error;
   renderCalendar();
 }
 
@@ -129,6 +133,9 @@ function renderGallery() {
   $('reset-filters').hidden = results.length > 0 || !total;
   $('retry-catalogue').hidden = true;
   $('archive-results').setAttribute('aria-busy', String(searchState.pending));
+  $('image-grid').hidden=view.mode==='space';
+  if(view.mode==='space'){syncControls();syncSpace();return;}
+  syncSpace();
   const cards = document.createDocumentFragment();
   for (const asset of results) {
     const item = node('li');
@@ -157,6 +164,7 @@ function formatBytes(bytes) {
 function renderDetail() {
   const asset = catalogue.assets.find(item => item.id === view.image);
   $('detail-back').href = urlFor({ ...view, image: '' });
+  $('detail-back').textContent=view.mode==='space'?'back to space':'back to archive';
   if (!asset) {
     $('detail-title').textContent = 'image not found';
     $('detail-preview').replaceChildren(node('p', '', 'this image is no longer in the catalogue.'));
@@ -199,7 +207,8 @@ function restoreGallery(onRestored = () => {}) {
   requestAnimationFrame(() => requestAnimationFrame(() => {
     if (version !== routeVersion) return;
     window.scrollTo({ top, behavior: 'instant' });
-    if (returnFocus) {
+    if(view.mode==='space'&&returnFocus)spaceRenderer?.focusStage();
+    if (returnFocus&&view.mode!=='space') {
       [...$('image-grid').querySelectorAll('a')].find(link => link.dataset.imageId === returnFocus)?.focus({ preventScroll: true });
     }
     requestAnimationFrame(() => { if (version === routeVersion) { restoringScroll = false; onRestored(); } });
@@ -214,6 +223,7 @@ function renderRoute({ restore = false, focus = false } = {}) {
   if (document.documentElement.dataset.motion === 'ready') section.dataset.viewMotion = 'pending';
   const reveal = () => { if (version === routeVersion) document.dispatchEvent(new CustomEvent('archive:view-ready', { detail: section })); };
   gallery.hidden = isDetail;
+  spaceRenderer?.setActive(view.mode==='space'&&!isDetail);document.body.classList.toggle('space-mode',view.mode==='space'&&!isDetail);
   detail.hidden = !isDetail;
   if (isDetail) {
     renderDetail();
@@ -377,7 +387,7 @@ $('sort-toggle').addEventListener('click', () => {
 });
 $('reset-filters').addEventListener('click', () => {
   cancelDescriptionSearch();
-  updateView({ ...readView(''), sort: view.sort==='relevance'?'newest':view.sort, filtersOpen: view.filtersOpen }); $('archive-search').focus();
+  updateView({ ...readView(''), mode:view.mode, sort: view.sort==='relevance'?'newest':view.sort, filtersOpen: view.filtersOpen }); $('archive-search').focus();
 });
 document.addEventListener('pointerdown', event => {
   if (!event.target.closest('#archive-date')) closeCalendar();
@@ -423,18 +433,37 @@ addEventListener('scroll', () => {
     scrollFrame = false;
   });
 }, { passive: true });
+let spaceRenderer=null,spaceScores=null,spaceLoad=null,spaceVersion=0;
+async function syncSpace(){
+  const version=++spaceVersion;
+  if(view.mode!=='space'){spaceRenderer?.setActive(false);$('space-view').hidden=true;return;}
+  try{
+    if(!spaceScores){spaceLoad||=fetch(archiveConfig.spaceLayoutUrl,{credentials:'omit',cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Space unavailable');return r.json();}).then(normalizeSpaceLayout);spaceScores=await spaceLoad;}
+    if(version!==spaceVersion||view.mode!=='space')return;
+    spaceRenderer||=createSpace($('space-view'),{onPreview:openImage});
+    const assets=results.filter(a=>spaceScores.has(a.id)).map(a=>({...a,scores:spaceScores.get(a.id),thumbUrl:/\/media\/[a-f0-9-]+\/preview$/.test(a.previewUrl)?a.previewUrl.replace(/\/preview$/,'/thumb'):a.previewUrl}));
+    spaceRenderer.setAssets(assets);spaceRenderer.setActive(!view.image);$('gallery-state').hidden=assets.length>0;
+    if(!assets.length)$('gallery-message').textContent='no images found.';
+  }catch{spaceLoad=null;spaceRenderer?.clear();$('gallery-state').hidden=false;$('gallery-message').textContent='space could not be loaded. please try again.';$('retry-catalogue').hidden=false;}
+}
+function changeMode(mode){if(view.mode===mode)return;updateView({mode});renderRoute();}
+$('mode-gallery').addEventListener('click',()=>changeMode('gallery'));
+$('mode-space').addEventListener('click',()=>changeMode('space'));
+
 let lastCatalogueCheck=Date.now();
+let membershipHealthy=true;
 async function refreshPublicMembership(){
   if(!ready)return;
   lastCatalogueCheck=Date.now();
   try{
     const fresh=await loadCatalogue();
-    if(fresh.revision===catalogue.revision)return;
+    if(fresh.revision===catalogue.revision&&membershipHealthy)return;membershipHealthy=true;
     catalogue=fresh;cancelDescriptionSearch();populateFormats();renderGallery();
     if(view.image)renderDetail();
     if(view.semantic&&view.q)runDescriptionSearch({restore:true});
-  }catch{ /* A background check must not replace a working gallery with an error. */ }
+  }catch{membershipHealthy=false;if(view.mode==='space')spaceRenderer?.clear();}
 }
+setInterval(()=>{if(!document.hidden&&view.mode==='space')refreshPublicMembership();},60000);
 addEventListener('pageshow', event => {if(event.persisted){refreshPublicMembership();if(!view.image)restoreGallery();}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-lastCatalogueCheck>30000)refreshPublicMembership();});
 addEventListener('pagehide', () => { ++routeVersion; restoringScroll = false; });

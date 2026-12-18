@@ -7,7 +7,7 @@ await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 await cp(new URL('site/', root), out, { recursive: true });
 // Refresh the entire archive module graph together, including its configuration.
-const modules=['app.js','catalogue.js','calendar.js','config.js','search.js'];
+const modules=['app.js','catalogue.js','calendar.js','config.js','search.js','space-view.js','space-math.js'];
 const moduleVersion=createHash('sha256');
 for(const name of modules)moduleVersion.update(await readFile(new URL('archive/'+name,out)));
 const moduleHash=moduleVersion.digest('hex').slice(0,12);
@@ -16,7 +16,7 @@ for(const name of modules){
   await writeFile(file,source.replace(/from (['"])(\.\/[^'"]+\.js)\1/g,(_,quote,path)=>`from ${quote}${path}?v=${moduleHash}${quote}`));
 }
 // Keep new motion code and its styles together for visitors with cached pages.
-for (const asset of ['styles.css', 'archive.css', 'motion.js', 'archive/app.js', 'scroll.js', 'vendor/lenis-1.3.30.min.js', 'vendor/lenis-1.3.30.css']) {
+for (const asset of ['styles.css', 'archive.css', 'archive-space.css', 'motion.js', 'archive/app.js', 'scroll.js', 'vendor/lenis-1.3.30.min.js', 'vendor/lenis-1.3.30.css']) {
   const version = createHash('sha256').update(await readFile(new URL(asset, out))).digest('hex').slice(0, 12);
   for (const page of ['index.html', 'contact.html', 'archive.html']) {
     const target = new URL(page, out);

@@ -80,6 +80,7 @@ export function readView(search) {
   const sort = params.get('sort');
   return {
     q: params.get('q') || '',
+    mode: params.get('mode') === 'space' ? 'space' : 'gallery',
     semantic: params.get('semantic') === '1'&&Boolean(params.get('q')?.trim()),
     date: ['all', 'dated', 'unknown', 'range'].includes(date) ? date : 'all',
     from: validDay(params.get('from')) ? params.get('from') : '', to: validDay(params.get('to')) ? params.get('to') : '',
@@ -93,6 +94,7 @@ export function readView(search) {
 
 export function viewSearch(view) {
   const params = new URLSearchParams();
+  if(view.mode==='space')params.set('mode','space');
   if (view.q) params.set('q', view.q);
   if(view.semantic&&view.q) params.set('semantic','1');
   if (view.date !== 'all') params.set('date', view.date);
